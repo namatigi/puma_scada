@@ -12,7 +12,7 @@ export const MENUS = [
   ['View', ['view.explorer', 'view.properties', 'view.toolbox', 'view.symbols', 'view.tag-browser', 'view.runtime', '-', 'view.problems', 'view.source', 'view.log', 'view.commands', 'view.animations', '-', 'view.zoom-in', 'view.zoom-out', 'view.zoom-fit', 'view.zoom-100', '-', 'view.live']],
   ['Options', ['options.grid', 'options.snap', 'options.guides', 'options.grid-size']],
   ['Project', ['project.tags', 'project.alarms', 'project.settings', 'project.data', 'project.xref', '-', 'project.validate', 'file.reload']],
-  ['Design', ['format.front', 'format.back', 'format.forward', 'format.backward', '-', 'design.centre-h', 'design.centre-v', '-', 'design.where-used']],
+  ['Design', ['design.test', '-', 'design.draw-pipe', 'design.edit-text', '-', 'format.front', 'format.back', 'format.forward', 'format.backward', '-', 'design.centre-h', 'design.centre-v', '-', 'design.where-used']],
   ['Format', ['format.align-left', 'format.align-center', 'format.align-right', '-', 'format.align-top', 'format.align-middle', 'format.align-bottom', '-', 'format.dist-h', 'format.dist-v', '-', 'format.same-w', 'format.same-h', 'format.same-size']],
   ['Tools', ['tools.palette', 'run.start', 'tools.hmi', '-', 'user.users', 'user.password', 'user.sign-out']],
   ['Help', ['help.shortcuts', 'help.about']],
@@ -56,7 +56,7 @@ export function createMenuBar(root, commands) {
 
 /** Toolbar layout: command ids, '|' separators, or {select} widgets. */
 const TOOLBAR = [
-  'edit.undo', 'edit.redo', '|', 'file.new-screen', 'file.reload', 'file.save', 'file.save-all', '|', 'run.start', 'run.stop', '|',
+  'edit.undo', 'edit.redo', '|', 'file.new-screen', 'file.reload', 'file.save', 'file.save-all', '|', 'run.start', 'run.stop', 'design.test', '|', 'design.draw-pipe', '|',
   'edit.cut', 'edit.copy', 'edit.paste', 'edit.delete', '|',
   'format.align-left', 'format.align-center', 'format.align-right', 'format.align-top', 'format.align-middle', 'format.align-bottom', '|',
   'format.dist-h', 'format.dist-v', '|', 'format.same-w', 'format.same-h', 'format.same-size', '|', 'format.front', 'format.back', '|',

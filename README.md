@@ -102,7 +102,7 @@ engine saves its state, drivers disconnect.
 |---|---|
 | `web/shared` | renderer (SVG screens, rotation, quality/stale states, flow animation), symbol library drawn in code, WebSocket client, trend, history table, alarm list, theme |
 | `web/hmi` | operator runtime: auto-hiding top bar with alarm banner, floating panels for small screens, screen navigator, alarm page, touch/zoom, `?mock` offline mode |
-| `web/studio` | designer in the Movicon NExT layout: Project Explorer, tabbed documents, screen editor (snap, guides, align, undo/redo), property grid, ToolBox, Symbol Library, tags/alarms grids, Problems, Ctrl+K palette, live values on the canvas |
+| `web/studio` | designer in the Movicon NExT layout: Project Explorer, tabbed documents, screen editor (snap, guides, align, undo/redo), property grid, ToolBox, Symbol Library, tags/alarms grids, Problems, Ctrl+K palette, live values on the canvas; see *Studio canvas* |
 
 ### Hot reload (studio saves)
 
@@ -136,6 +136,22 @@ screens/<name>.toml   one screen: size, background, [[element]] …
 Passwords can't be stored in these files: `password` only accepts a
 `secret://name` reference (resolved from `MOVICLONE_SECRET_<NAME>`), and anything
 else fails to load.
+
+## Studio canvas
+
+Besides selecting, moving, resizing and rotating (with snap, smart guides,
+align and undo/redo), the screen canvas lets you:
+
+| Do | How |
+|---|---|
+| **Test the screen** | F9, *Test* under the canvas, or Design › Test the Screen. The screen runs against the live runtime: values update, entry fields and buttons write (as the signed-in user), buttons that open screens open them, also in Test mode. Editing is off; Esc stops. |
+| **Draw a pipeline** | P, or *Pipe*. Click to add bends (Shift: 45° steps), double-click or Enter to finish, Backspace removes the last bend, Esc cancels. |
+| **Shape a pipeline** | Select it: drag a bend to move it, drag a **+** between bends to add one, double-click a bend to remove it, or right-click › Add a Bend Here. |
+| **Edit text in place** | Double-click a text or button (or F2), type, Enter. |
+| **Bind tags from the canvas** | Right-click a display, pipe, symbol or trend › Bind a Tag… (or Add a Pen… on a trend); or drag a tag from the Tag Browser onto it. |
+| **Add things where you click** | Right-click on empty canvas › Paste Here, Add a Text / Display / Button Here, Draw a Pipeline. |
+| **See live values** | Hover an object: its tags, live values, quality and age, and what clicking it does. |
+| **Pan and zoom** | Space+drag or the middle mouse button pans; Ctrl+wheel zooms at the pointer. |
 
 ## Desktop app (Windows, macOS)
 

@@ -71,5 +71,10 @@ export function createLive({ api, onValues, onStatus, onReload, onDiagnostics })
       client?.setTags(tags);
     },
     stop() { clearInterval(timer); disconnect(); },
+    /** Writes a tag through the runtime (Test mode). Resolves {ok, error?}. */
+    write(tag, value, mode = 'set') {
+      if (!client) return Promise.resolve({ ok: false, error: alive ? 'live values are paused (View › Live Values on Canvas)' : 'no runtime answers on this server' });
+      return client.write(tag, value, mode);
+    },
   };
 }

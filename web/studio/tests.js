@@ -42,6 +42,23 @@ const project = () => ({
 async function run() {
   group = 'geometry';
   await check('snap and tidy', () => { eq(g.snap(14, 10), 10); eq(g.snap(15, 10), 20); eq(g.snap(14, 10, false), 14); eq(g.tidy(1.23456), 1.235); });
+  await check('a drawn pipeline gets a box around its points', () => {
+    const p = g.pipeFromPoints([[100, 200], [300, 200], [300, 50]], 20);
+    eq([p.x, p.y, p.w, p.h], [90, 40, 220, 170]);
+    eq(p.points, [[10, 160], [210, 160], [210, 10]]);
+    eq(g.absolutePoints({ x: p.x, y: p.y, points: p.points }), [[100, 200], [300, 200], [300, 50]], 'round trip');
+  });
+  await check('Shift keeps pipe segments at 45° steps', () => {
+    eq(g.constrain45([0, 0], [100, 7]), [100, 0]);
+    eq(g.constrain45([0, 0], [6, -90]), [0, -90]);
+    const d = g.constrain45([0, 0], [100, 90]);
+    eq(Math.abs(d[0] - d[1]) < 1e-6, true, 'diagonal');
+  });
+  await check('nearest pipe segment and its foot point', () => {
+    const seg = g.nearestSegment([[0, 0], [100, 0], [100, 100]], [95, 40]);
+    eq([seg.index, seg.at], [1, [100, 40]]);
+    eq(g.nearestSegment([[0, 0], [100, 0]], [50, -3]).dist, 3);
+  });
   await check('bounds of a rotated element', () => {
     const b = g.bounds({ x: 0, y: 0, w: 100, h: 20, rotation: 90 });
     near(b.x, 40); near(b.y, -40); near(b.w, 20); near(b.h, 100);

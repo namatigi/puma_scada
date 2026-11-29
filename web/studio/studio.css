@@ -419,3 +419,37 @@ select.st-cell option { background: #252526; }
 .st-users-role { color: var(--st-dim); }
 .st-users-actions { display: flex; gap: 6px; padding: 3px 6px; }
 .st-users-note { color: var(--st-faint); margin-left: 8px; }
+
+/* Canvas interaction: bends, drawing, panning, text in place, hover cards, Test mode */
+.st-bend { fill: #fff; stroke: var(--st-accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; pointer-events: all; }
+.st-bend:hover { fill: var(--st-accent); }
+.st-bend-add { fill: var(--st-accent); stroke: #fff; stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: .75; cursor: copy; pointer-events: all; }
+.st-bend-add:hover { opacity: 1; }
+.st-draft { fill: none; stroke: rgba(0, 122, 204, .28); stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.st-draft-line { fill: none; stroke: var(--st-accent); stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.st-canvas-scroll.st-tool-pipe, .st-canvas-scroll.st-tool-pipe .mc-el { cursor: crosshair; }
+.st-canvas-scroll.st-pan-ready, .st-canvas-scroll.st-pan-ready .mc-el { cursor: grab; }
+.st-canvas-scroll.st-panning, .st-canvas-scroll.st-panning .mc-el { cursor: grabbing; }
+.st-inline-text { position: absolute; z-index: 6; box-sizing: border-box; padding: 4px 6px; resize: none; overflow: hidden; text-align: center;
+  background: #1e1e1eee; color: #fff; border: 2px solid var(--st-accent); border-radius: 3px; font-family: var(--st-font); outline: none; }
+.st-hover-card { position: absolute; z-index: 7; min-width: 200px; max-width: 360px; padding: 8px 10px; pointer-events: none;
+  background: #252526f2; border: 1px solid var(--st-border); border-radius: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); font-size: 12px; color: var(--st-text-2); }
+.st-hover-card .head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.st-hover-card .head b { color: var(--st-text); }
+.st-hover-card .head span { color: var(--st-dim); margin-left: auto; }
+.st-hover-card .text { color: var(--st-text); margin-bottom: 4px; }
+.st-hover-card .row { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 3px 0; border-top: 1px solid var(--st-border-soft); }
+.st-hover-card .row .tag { color: var(--st-text); font-family: var(--st-mono); font-size: 11px; }
+.st-hover-card .row .val { font-family: var(--st-mono); font-size: 12px; color: var(--st-green); text-align: right; }
+.st-hover-card .row .val.q-uncertain { color: var(--st-yellow); }
+.st-hover-card .row .val.q-bad, .st-hover-card .row .val.q-none { color: var(--st-dim); }
+.st-hover-card .row .meta { grid-column: 1 / -1; color: var(--st-faint); font-size: 11px; }
+.st-hover-card .meta { color: var(--st-faint); }
+.st-hover-card .hint { margin-top: 6px; color: var(--st-faint); font-size: 11px; }
+.st-hover-card .hint:empty { display: none; }
+.st-test-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: rgba(108, 207, 108, .14); border-bottom: 1px solid rgba(108, 207, 108, .5); color: var(--st-text); flex: none; }
+.st-test-bar .grow { flex: 1; }
+.st-test-bar .ic { width: 16px; height: 16px; }
+.st-testing .st-canvas-frame { box-shadow: 0 0 0 2px var(--st-green), 0 6px 26px rgba(0, 0, 0, .6); }
+.st-testing .st-canvas-scroll { cursor: default; }
+.st-canvas-bar .st-tb.on { background: var(--st-accent-soft); border-color: var(--st-accent); }

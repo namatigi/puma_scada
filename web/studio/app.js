@@ -8,6 +8,7 @@ import { toast } from '../shared/toast.js';
 import { formatValue } from '../shared/format.js';
 import { createStore } from './store.js';
 import { createStudioApi, StudioApiError } from './studio-api.js';
+import { createHttpApi } from '../shared/api.js';
 import { signIn, ROLE_INFO } from '../shared/signin.js';
 import { createUsersDoc, askPassword } from './users-doc.js';
 import { createCommands } from './commands.js';
@@ -29,6 +30,8 @@ import { elementsToml, screenHeaderToml, tomlArrayOfTables, tomlTableBody } from
 import { clone, isScreenName, localScreenChecks, parseItem, elementRefs, KIND_INFO } from './model.js';
 
 const api = createStudioApi('');
+/** The runtime's REST API, for live widgets (trends, alarm lists) in Test mode. */
+const httpApi = createHttpApi('');
 /** The signed-in user, {name, role}. */
 let me = null;
 const canSave = () => me?.role === 'engineer' || me?.role === 'admin';
@@ -283,10 +286,23 @@ function openDoc(docId) {
     return docs.open(docId, {
       title: name, icon: 'screen', tooltip: `screens/${name}.toml`,
       create: (holder) => createScreenEditor(holder, {
-        ...ctx, name, prefs, symbolMap, commands,
+        ...ctx, name, prefs, symbolMap, commands, live, httpApi,
         onSelection: () => updateContext(),
         onZoom: () => refreshStatus(),
         onActivate: () => props.focusSearch(),
+        onTool: () => refreshChrome(),
+        onTest: (on) => {
+          // Test mode needs live values.
+          if (on && live && !live.enabled) live.setEnabled(true);
+          if (on && live && !live.alive) toast('No runtime answers on this server: values stay empty and clicks cannot write', { kind: 'warn', timeout: 6000 });
+          live?.setTags(allScreenTags());
+          refreshChrome();
+        },
+        openScreen: (n, { test = false } = {}) => {
+          const d = openDoc(`screen:${n}`);
+          if (test) d?.setTesting?.(true);
+        },
+        whereUsed: (tag) => whereUsedTag(tag),
         log: (m) => store.log(m),
       }),
     });
@@ -889,6 +905,9 @@ function registerCommands() {
   fmt('backward', 'Send Backward', 'back', (e) => e.zorder('backward'), 1, 'Ctrl+[');
   c({ id: 'design.centre-h', group: 'Design', label: 'Center Horizontally on Screen', run: () => scr().centre('h'), enabled: hasSel });
   c({ id: 'design.centre-v', group: 'Design', label: 'Center Vertically on Screen', run: () => scr().centre('v'), enabled: hasSel });
+  c({ id: 'design.draw-pipe', group: 'Design', label: 'Draw Pipeline', icon: 'pen', title: 'Click to add bends, double-click or Enter to finish (P on the canvas)', run: () => scr().drawPipe(), enabled: () => Boolean(scr()) && !scr().testing, checked: () => scr()?.tool === 'pipe' });
+  c({ id: 'design.edit-text', group: 'Design', label: 'Edit Text in Place', icon: 'label', kbd: 'F2', run: () => scr().editText(), enabled: () => ['label', 'button'].includes(scr()?.selectedElements()[0]?.kind) && scr()?.selection().length === 1 });
+  c({ id: 'design.test', group: 'Design', label: 'Test the Screen', icon: 'test', kbd: 'F9', global: true, title: 'Run the screen against the live runtime and operate it (Esc stops)', run: () => scr().toggleTest(), enabled: () => Boolean(scr()), checked: () => Boolean(scr()?.testing) });
   c({ id: 'design.where-used', group: 'Design', label: 'Where Used (tag of selection)', icon: 'where', run: () => {
     const el = scr()?.selectedElements()[0];
     const tag = el && elementRefs(el)[0]?.tag;

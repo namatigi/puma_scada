@@ -63,6 +63,8 @@ const P = {
   display: '<path d="M1.5 4h13v8h-13z"/><path class="a" d="M8 6.5v3M10 6.5v3h1.5"/>',
   button: '<path d="M1.5 4.5h13v7h-13z"/><path d="M4.5 8h7"/>',
   pipeline: '<path class="thick" d="M2 12V5.5a2 2 0 012-2h10"/>',
+  pen: '<path d="M2.5 13.5l1-3.5 7-7 2.5 2.5-7 7z"/><path d="M9.5 4l2.5 2.5"/><path class="a" d="M2.5 13.5h4"/>',
+  test: '<path d="M6 9V3.2a1.1 1.1 0 012.2 0V8"/><path d="M8.2 7.5V5.6a1.1 1.1 0 012.2 0V8"/><path d="M10.4 7.8V6.8a1.1 1.1 0 012.2 0v3.4c0 2.4-1.7 4.3-4 4.3H8c-1.3 0-2.3-.6-3-1.7L3.2 9.9a1.1 1.1 0 011.8-1.2L6 10"/>',
   symbol: '<path d="M2 6h3v4H2zM11 6h3v4h-3zM5 8h6"/><path class="a" d="M6.5 5l3 6M9.5 5l-3 6"/>',
   trend: '<path d="M2 2v12h12"/><path class="a" d="M3.5 11l3-4 2.5 2L13.5 4"/>',
   table: '<path d="M2 3h12v10H2zM2 6h12M2 9.5h12M6 3v10"/>',

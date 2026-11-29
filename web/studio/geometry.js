@@ -221,3 +221,56 @@ export function pointsBounds(points, thickness = 0) {
   const y = Math.min(...ys);
   return { x, y, w: Math.max(thickness, Math.max(...xs) - x), h: Math.max(thickness, Math.max(...ys) - y) };
 }
+
+/**
+ * A pipeline element's box and relative points for a polyline drawn in screen
+ * coordinates: the box hugs the points with half the pipe's thickness around them.
+ * @returns {{x:number,y:number,w:number,h:number,points:number[][]}}
+ */
+export function pipeFromPoints(abs, thickness) {
+  const half = thickness / 2;
+  const xs = abs.map((p) => p[0]);
+  const ys = abs.map((p) => p[1]);
+  const x = tidy(Math.min(...xs) - half);
+  const y = tidy(Math.min(...ys) - half);
+  return {
+    x, y,
+    w: tidy(Math.max(...xs) - Math.min(...xs) + thickness),
+    h: tidy(Math.max(...ys) - Math.min(...ys) + thickness),
+    points: abs.map(([px, py]) => [tidy(px - x), tidy(py - y)]),
+  };
+}
+
+/** Screen coordinates of an unrotated pipeline's points. */
+export function absolutePoints(el) {
+  return (el.points ?? []).map(([px, py]) => [el.x + px, el.y + py]);
+}
+
+/** `to` moved onto the nearest 45° direction from `from` (Shift while drawing). */
+export function constrain45(from, to) {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const len = Math.hypot(dx, dy);
+  if (!len) return [...to];
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  // Length along the chosen direction (the pointer's projection onto it).
+  const r = len * Math.cos(Math.atan2(dy, dx) - a);
+  return [tidy(from[0] + Math.cos(a) * r), tidy(from[1] + Math.sin(a) * r)];
+}
+
+/** The polyline segment nearest to `p`: its first point's index, the distance and the foot point. */
+export function nearestSegment(points, p) {
+  let best = { index: -1, dist: Infinity, at: null };
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [ax, ay] = points[i];
+    const [bx, by] = points[i + 1];
+    const vx = bx - ax;
+    const vy = by - ay;
+    const l2 = vx * vx + vy * vy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - ax) * vx + (p[1] - ay) * vy) / l2)) : 0;
+    const at = [ax + t * vx, ay + t * vy];
+    const dist = Math.hypot(p[0] - at[0], p[1] - at[1]);
+    if (dist < best.dist) best = { index: i, dist, at };
+  }
+  return best;
+}
