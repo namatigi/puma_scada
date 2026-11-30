@@ -631,3 +631,82 @@ async fn reading_needs_a_session_and_saving_needs_an_engineer() {
     let (status, _) = fx.call(Method::PUT, "/api/studio/tags", Some(tags)).await;
     assert_eq!(status, StatusCode::OK, "the engineer may");
 }
+
+// ---------------------------------------------------------------- drivers
+
+const DRIVER: &str = r#"kind = "modbus-tcp"
+description = "Flow meters"
+host = "10.0.0.5"
+port = 502
+poll_ms = 500
+timeout_ms = 5000
+keep_open = true
+
+[[station]]
+name = "FM1"
+unit_id = 1
+max_retries = 3
+"#;
+
+#[tokio::test]
+async fn put_driver_saves_existing_driver_and_refuses_bad_bodies() {
+    let fx = Fixture::new().await;
+    fs::create_dir_all(fx.root().join("drivers")).expect("mkdir");
+    // Loaded from a file whose name differs from the default: saved in place.
+    fs::write(fx.root().join("drivers/meters.toml"), DRIVER).expect("write");
+    let opened = fx.project().await;
+    let version = opened["versions"]["driver:meters"].as_str().expect("driver version").to_string();
+    let mut d = opened["project"]["drivers"][0].clone();
+    assert_eq!(d["name"], "meters");
+    d["host"] = json!("192.168.1.20");
+    d["poll_ms"] = json!(1000);
+    d["station"].as_array_mut().expect("stations").push(json!({ "name": "FM2", "unit_id": 2, "addressing": "zero-based", "max_retries": 5 }));
+
+    let reloads = fx.reloads();
+    let (status, v) = fx.call_if_match(Method::PUT, "/api/studio/drivers/meters", &version, Some(d.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["file"], "drivers/meters.toml");
+    assert_eq!(fx.reloads(), reloads + 1);
+    let text = fx.read("drivers/meters.toml");
+    assert!(text.contains("host = \"192.168.1.20\"") && text.contains("poll_ms = 1000"), "{text}");
+    assert!(text.contains("name = \"FM2\"") && text.contains("addressing = \"zero-based\""), "{text}");
+    assert!(!text.contains("name = \"meters\""), "the file name is not stored in the file: {text}");
+    let p = fx.project().await;
+    assert_eq!(p["project"]["drivers"][0]["station"][1]["unit_id"], 2);
+    assert_eq!(p["versions"]["driver:meters"], v["version"]);
+
+    // Stale copy refused.
+    let (status, _) = fx.call_if_match(Method::PUT, "/api/studio/drivers/meters", &version, Some(d.to_string())).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A shared unit id is saved but reported.
+    let mut dup = d.clone();
+    dup["station"][1]["unit_id"] = json!(1);
+    let (status, v) = fx.call(Method::PUT, "/api/studio/drivers/meters", Some(dup.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert!(v["diagnostics"].as_array().expect("diags").iter().any(|x| x["code"] == "W017" && x["file"] == "drivers/meters.toml"), "{v}");
+
+    let saved = fx.read("drivers/meters.toml");
+    let mut bad_bodies = Vec::new();
+    for (key, value) in [("host", json!("  ")), ("port", json!(0)), ("poll_ms", json!(0)), ("timeout_ms", json!(0)), ("kind", json!("profibus")), ("name", json!("other")), ("port", json!("x"))] {
+        let mut b = d.clone();
+        b[key] = value;
+        bad_bodies.push(b);
+    }
+    let mut unnamed = d.clone();
+    unnamed["station"][0]["name"] = json!("");
+    bad_bodies.push(unnamed);
+    let mut extra = d.clone();
+    extra["station"][0]["colour"] = json!("red");
+    bad_bodies.push(extra);
+    for bad in bad_bodies {
+        let (status, _) = fx.call(Method::PUT, "/api/studio/drivers/meters", Some(bad.to_string())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    assert_eq!(fx.read("drivers/meters.toml"), saved, "refused bodies write nothing");
+
+    // Drivers are not created through this route.
+    let (status, _) = fx.call(Method::PUT, "/api/studio/drivers/new", Some(json!({ "kind": "modbus-tcp", "host": "h" }).to_string())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!fx.root().join("drivers/new.toml").exists());
+}

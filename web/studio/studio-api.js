@@ -77,6 +77,8 @@ export function createStudioApi(base = '', { timeoutMs = 20000, fetchImpl = (...
     saveTexts: (texts, version) => request('PUT', '/api/studio/texts', texts, version),
     saveAutomation: (automation, version) => request('PUT', '/api/studio/automation', automation, version),
     saveMeta: (meta, version) => request('PUT', '/api/studio/meta', meta, version),
+    /** Saves an existing driver's connection and stations (drivers/<name>.toml). */
+    saveDriver: (driver, version) => request('PUT', `/api/studio/drivers/${enc(driver.name)}`, driver, version),
     /** Is a runtime (gateway) answering on this origin? */
     async runtimeAlive() {
       try {

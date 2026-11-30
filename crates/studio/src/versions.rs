@@ -3,7 +3,7 @@
 //!
 //! `GET /api/studio/project` returns the version of every file the studio
 //! edits, keyed like the studio's document parts (`meta`, `tags`, `alarms`,
-//! `screen:<name>`). A save or delete may send the version it was based on in
+//! `screen:<name>`, `driver:<name>`). A save or delete may send the version it was based on in
 //! an `If-Match` header; when the file on disk has another version the request
 //! is refused with 409 and nothing is written. Requests without `If-Match`
 //! (scripts, curl) are not checked.
@@ -41,6 +41,9 @@ pub fn of_project(root: &Path, map: Option<&SourceMap>) -> BTreeMap<String, Stri
     if let Some(map) = map {
         for (name, path) in &map.screens {
             out.insert(format!("screen:{name}"), of_file(path));
+        }
+        for (name, path) in &map.drivers {
+            out.insert(format!("driver:{name}"), of_file(path));
         }
     }
     out

@@ -550,6 +550,7 @@ function sendPart(part, value, version) {
   if (part === 'automation') return api.saveAutomation(value, version);
   if (part === 'texts') return api.saveTexts(value, version);
   if (part === 'meta') return api.saveMeta(value, version);
+  if (part.startsWith('driver:') && value) return api.saveDriver(value, version);
   return null;
 }
 
@@ -567,7 +568,7 @@ async function savePart(part) {
     res = await sendPart(part, value, store.version(part));
   } catch (err) {
     if (!(err instanceof StudioApiError && err.status === 409 && err.body?.conflict)) throw err;
-    const what = part.startsWith('screen:') ? `Screen ${part.slice(7)}` : part === 'meta' ? 'Project settings' : part === 'tags' ? 'The tag list' : part === 'automation' ? 'Automation (events, recipes, reports, schedules)' : 'The alarm list';
+    const what = part.startsWith('screen:') ? `Screen ${part.slice(7)}` : part.startsWith('driver:') ? `Driver ${part.slice(7)}` : part === 'meta' ? 'Project settings' : part === 'tags' ? 'The tag list' : part === 'automation' ? 'Automation (events, recipes, reports, schedules)' : 'The alarm list';
     store.log(`${what} changed on disk after you opened it`, 'warn');
     const overwrite = await confirmDialog({
       title: 'Changed on disk',
@@ -622,14 +623,15 @@ function caseRenames(parts) {
   return pairs;
 }
 
-/** Saves the given parts in dependency order: tags, alarms, screens, deletions, project settings. */
+/** Saves the given parts in dependency order: drivers, tags, alarms, screens, deletions, project settings. */
 async function saveParts(parts) {
   if (saving) return false;
   if (!parts.length) { setStatus('Nothing to save'); return true; }
   const renames = caseRenames(parts);
   const inRename = new Set(renames.flat());
   const rename = (p) => renames.find(([, to]) => to === p);
-  const rank = (p) => (p === 'tags' ? 0 : p === 'alarms' || p === 'automation' || p === 'texts' ? 1 : p.startsWith('screen:') ? (store.getPart(p) ? 2 : 3) : 4);
+  // Drivers first: a renamed station exists before the tags that moved to it.
+  const rank = (p) => (p.startsWith('driver:') ? -1 : p === 'tags' ? 0 : p === 'alarms' || p === 'automation' || p === 'texts' ? 1 : p.startsWith('screen:') ? (store.getPart(p) ? 2 : 3) : 4);
   // The deleted half of a case-only rename is handled together with its saved half.
   const ordered = parts.filter((p) => !inRename.has(p) || rename(p)).sort((a, b) => rank(a) - rank(b));
   saving = true;
@@ -665,6 +667,8 @@ function saveActive() {
   // A renamed screen also needs its old file removed.
   if (part.startsWith('screen:')) parts.push(...store.pending().deleted);
   if (part.startsWith('screen:') && store.isDirty('meta')) parts.push('meta');
+  // A renamed station moves its tags: save them together, or both files disagree.
+  if (part.startsWith('driver:') && store.isDirty('tags')) parts.push('tags');
   return saveParts([...new Set(parts)]);
 }
 

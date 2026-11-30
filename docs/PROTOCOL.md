@@ -48,7 +48,7 @@ Quality is `"good" | "uncertain" | "bad"`.
 | `GET /api/auth/users` | auth | (admin) `{"ok":true,"users":[{"name","role"}…],"roles":[…]}` |
 | `PUT /api/auth/users/{name}` body `{"role"?,"password"?}` | auth | (admin) creates a user (both fields) or changes role and/or password |
 | `DELETE /api/auth/users/{name}` | auth | (admin) removes a user and ends their sessions |
-| `GET /api/studio/project` | studio | `{"project":Project,"versions":{"meta":"…","tags":"…","alarms":"…","automation":"…","texts":"…","screen:<name>":"…"},"diagnostics":[Diagnostic…]}` |
+| `GET /api/studio/project` | studio | `{"project":Project,"versions":{"meta":"…","tags":"…","alarms":"…","automation":"…","texts":"…","screen:<name>":"…","driver:<name>":"…"},"diagnostics":[Diagnostic…]}` |
 | `PUT /api/studio/screens/{name}` body Screen | studio | saves `screens/<name>.toml`; `{"ok":bool,"file":"…","version":"…","diagnostics":[…]}` |
 | `DELETE /api/studio/screens/{name}` | studio | removes the screen |
 | `PUT /api/studio/tags` body `[Tag…]` | studio | saves `tags.toml` |
@@ -56,6 +56,7 @@ Quality is `"good" | "uncertain" | "bad"`.
 | `PUT /api/studio/automation` body Automation | studio | saves `automation.toml` (events, recipes, reports, schedules; removed when empty) |
 | `PUT /api/studio/texts` body Texts | studio | saves `texts.toml` (languages and texts; removed when empty) |
 | `PUT /api/studio/meta` body ProjectMeta | studio | saves `project.toml` |
+| `PUT /api/studio/drivers/{name}` body Driver | studio | saves an existing `drivers/<name>.toml` (connection and stations; drivers are not created, renamed or deleted here) |
 
 `Diagnostic` JSON: `{"severity":"error|warning|note","code":"E011","file":"tags.toml","item":"tag \"X\"","message":"…"}`.
 

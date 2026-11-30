@@ -457,8 +457,9 @@ symbol library through `web/shared/symbol-map.json`), trend controls.
   restart (no file watcher).
 - **History**: only a SQL Server forwarder (feature `mssql`, untested against a
   real server here); the SQL table layout is our own, not Movicon's.
-- **Studio**: drivers, historians, loggers and databases are read-only (no studio
-  routes for them yet); undo of a rename spanning documents takes one step per
+- **Studio**: existing drivers are edited (connection, poll, timeout, stations)
+  but not created, renamed or deleted there; historians, loggers and databases
+  are read-only (no studio routes for them yet); undo of a rename spanning documents takes one step per
   document. Movicon's own animations, fonts and access levels are not imported
   (Moviclone's are set in the studio). Images larger than 300 KB need a URL.
 - **HMI / imported screens**: the demo has no Base Oil (removed from the imported

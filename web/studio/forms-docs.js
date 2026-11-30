@@ -1,6 +1,7 @@
-// Project settings (editable), driver and data (read-only) and Cross Reference documents.
+// Project settings and driver (editable), data (read-only) and Cross Reference documents.
 
-import { h } from './ui.js';
+import { h, iconButton, confirmDialog } from './ui.js';
+import { createGrid } from './grid.js';
 import { icon } from './icons.js';
 import { whereUsed, usageCounts } from './model.js';
 
@@ -116,29 +117,170 @@ function table(headers, rows) {
     h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', { class: 'ro', text: c === undefined || c === null ? '' : String(c) }))))));
 }
 
+export const ADDRESSING = ['one-based', 'zero-based'];
+
+const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+
+/**
+ * A driver (drivers/<name>.toml): connection settings and stations, edited as
+ * the part "driver:<name>". Renaming a station moves the tags addressed to it;
+ * the driver itself is not created, renamed or deleted here.
+ */
 export function createDriverDoc(root, ctx, name) {
   const { store } = ctx;
-  const body = h('div', { class: 'st-form-doc' });
+  const part = `driver:${name}`;
+  const file = `drivers/${name}.toml`;
+  const form = h('div', {});
+  const stationsHost = h('div', { class: 'st-driver-stations' });
+  const problemsHost = h('div', {});
+  const count = h('span', { class: 'count' });
+  const stationTools = h('div', { class: 'st-grid-tools' },
+    iconButton('plus', 'Add a station (next free unit id)', () => addStation(), { label: 'Add station' }),
+    iconButton('delete', 'Delete the selected stations', () => removeStations(), { label: 'Delete' }),
+    h('span', { class: 'st-tb-sep' }), count);
+  const body = h('div', { class: 'st-form-doc' }, form, h('h3', { text: 'Stations' }), stationTools, stationsHost, problemsHost);
   const doc = h('div', { class: 'st-doc' }, body);
   root.appendChild(doc);
-  function render() {
-    const d = store.project.drivers.find((x) => x.name === name);
-    if (!d) { body.replaceChildren(h('div', { class: 'st-empty', text: `Driver ${name} no longer exists.` })); return; }
-    const tags = store.project.tags.filter((t) => t.address?.driver === name);
-    body.replaceChildren(
+
+  const driver = () => store.getPart(part);
+  const stations = () => driver()?.station ?? [];
+  const tagsOf = (station) => store.project.tags.filter((t) => t.address?.driver === name && (station === undefined || t.address.station === station));
+  const edit = (label, fn) => store.edit(part, label, fn);
+
+  function input(value, onChange, attrs = {}) {
+    const el = h('input', { type: attrs.type ?? 'text', spellcheck: 'false', ...attrs });
+    el.value = value ?? '';
+    el.addEventListener('change', () => onChange(attrs.type === 'number' ? (el.value === '' ? NaN : Number(el.value)) : el.value));
+    return el;
+  }
+  function check(value, onChange) {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = Boolean(value);
+    el.addEventListener('change', () => onChange(el.checked));
+    return el;
+  }
+  const refuse = (msg) => { store.log(msg, 'warn'); renderForm(); };
+  const whole = (key, label, min, max, hint) => field(label, input(driver()[key], (v) => {
+    if (!isInt(v, min, max)) return refuse(`${label} must be a whole number from ${min} to ${max}`);
+    edit(`${label} of ${name}`, (d) => { d[key] = v; });
+  }, { type: 'number', min, max, step: 1 }), hint);
+
+  function renderForm() {
+    const d = driver();
+    if (!d) { form.replaceChildren(h('div', { class: 'st-empty', text: `Driver ${name} no longer exists.` })); return; }
+    const desc = h('textarea', { spellcheck: 'true' });
+    desc.value = d.description ?? '';
+    desc.addEventListener('change', () => edit(`Description of ${name}`, (x) => { if (desc.value.trim()) x.description = desc.value; else delete x.description; }));
+    form.replaceChildren(
       h('h2', { text: `Driver: ${d.name}` }),
-      note(`Read-only here: edit drivers/${d.name}.toml and reload. Driver editing comes in a later version.`),
-      h('table', { class: 'st-kv' }, h('tbody', {}, [
-        ['Kind', d.kind], ['Description', d.description], ['Host', d.host], ['Port', d.port], ['Poll (ms)', d.poll_ms],
-        ['Timeout (ms)', d.timeout_ms], ['Keep connection open', d.keep_open ? 'yes' : 'no'], ['Tags', tags.length],
-      ].map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v === undefined ? '' : String(v) }))))),
-      h('h3', { text: 'Stations' }),
-      table(['Name', 'Unit id', 'Addressing', 'Max retries', 'Tags'], (d.station ?? []).map((s) => [s.name, s.unit_id, s.addressing ?? 'one-based', s.max_retries, tags.filter((t) => t.address.station === s.name).length])),
+      h('div', { class: 'st-form' },
+        ...field('Protocol', h('div', { class: 'ro', text: d.kind === 'modbus-tcp' ? 'Modbus TCP' : d.kind })),
+        ...field('Description', desc),
+        ...field('Host', input(d.host, (v) => {
+          if (!v.trim()) return refuse('Host must not be empty');
+          edit(`Host of ${name}`, (x) => { x.host = v.trim(); });
+        }), 'IP address or name of the device or gateway, e.g. 192.168.1.20.'),
+        ...whole('port', 'Port', 1, 65535, 'Modbus TCP is usually 502.'),
+        ...whole('poll_ms', 'Poll (ms)', 1, 3600000, 'How often the driver reads the registers its tags use.'),
+        ...whole('timeout_ms', 'Timeout (ms)', 1, 3600000, 'How long to wait for an answer before a request counts as failed.'),
+        ...field('Keep connection open', check(d.keep_open, (v) => edit(`${v ? 'Keep' : 'Close'} connection of ${name}`, (x) => { x.keep_open = v; })), 'Otherwise the driver connects for each poll cycle and disconnects after it.')),
+      h('div', { class: 'st-driver-note', text: `Saved to ${file} with Ctrl+S; the running runtime restarts its drivers with the new settings.` }),
     );
   }
-  render();
-  const off = store.on('changed', ({ part }) => { if (part === 'tags') render(); });
-  return { kind: 'driver', part: null, el: doc, focus: () => {}, destroy() { off(); doc.remove(); } };
+
+  const problems = () => store.diagnostics.filter((x) => x.file === file);
+  const stationProblems = (sname) => problems().filter((x) => x.item === `station ${JSON.stringify(sname)}`);
+
+  const grid = createGrid(stationsHost, {
+    columns: [
+      { key: 'name', label: 'Name', width: 180, get: (r) => r.name, validate: (v, r) => (!v.trim() ? 'A station needs a name' : stations().some((s, j) => j !== r._i && s.name === v.trim()) ? 'Another station has this name' : null) },
+      { key: 'unit_id', label: 'Unit id', num: true, width: 70, get: (r) => r.unit_id, validate: (v) => (v !== '' && isInt(Number(v), 0, 255) ? null : '0…255'), title: 'Modbus unit (slave) address of the device' },
+      { key: 'addressing', label: 'Addressing', type: 'enum', options: ADDRESSING, get: (r) => r.addressing ?? 'one-based', title: 'one-based: register 1 is protocol address 0; zero-based: register 0 is address 0' },
+      { key: 'max_retries', label: 'Max retries', num: true, width: 80, get: (r) => r.max_retries ?? 3, validate: (v) => (v !== '' && isInt(Number(v), 0, 100) ? null : '0…100') },
+      { key: 'tags', label: 'Tags', ro: true, num: true, get: (r) => tagsOf(r.name).length, title: 'Tags addressed to this station' },
+    ],
+    rows: () => stations().map((s, i) => ({ ...s, _i: i })),
+    onEdit: (i, col, v) => editStation(i, col.key, v),
+    onSelect: () => {},
+    rowState: (r) => {
+      const list = stationProblems(r.name);
+      if (!list.length) return {};
+      return { cls: list.some((x) => x.severity === 'error') ? 'err' : 'warn', title: list.map((x) => `${x.code}: ${x.message}`).join('\n') };
+    },
+  });
+
+  function editStation(i, key, v) {
+    const s0 = stations()[i];
+    if (!s0) return;
+    if (key === 'name') {
+      const to = String(v).trim();
+      if (!to || to === s0.name) return;
+      if (stations().some((s, j) => j !== i && s.name === to)) { store.log(`Station "${to}" already exists`, 'warn'); grid.render(); return; }
+      const moved = tagsOf(s0.name).length;
+      edit(`Rename station ${s0.name}`, (d) => { d.station[i].name = to; });
+      // Tags addressed to the station follow it (the Tags List keeps its own undo history).
+      if (moved) {
+        store.edit('tags', `Station ${s0.name} → ${to}`, (list) => { for (const t of list) if (t.address?.driver === name && t.address.station === s0.name) t.address.station = to; });
+        store.log(`Renamed station ${s0.name} → ${to}; moved ${moved} tag(s) with it`);
+      }
+      return;
+    }
+    edit(`Edit ${key} of station ${s0.name}`, (d) => {
+      const s = d.station[i];
+      if (key === 'addressing') { if (v === 'one-based') delete s.addressing; else s.addressing = v; }
+      else s[key] = v;
+    });
+  }
+
+  function addStation() {
+    if (!driver()) return;
+    const used = new Set(stations().map((s) => s.unit_id));
+    let unit = 1;
+    while (used.has(unit) && unit < 247) unit += 1;
+    const names = new Set(stations().map((s) => s.name));
+    let n = stations().length + 1;
+    while (names.has(`Station_${n}`)) n += 1;
+    const template = stations().at(-1);
+    const st = { name: `Station_${n}`, unit_id: unit, ...(template?.addressing ? { addressing: template.addressing } : {}), max_retries: template?.max_retries ?? 3 };
+    edit(`Add station ${st.name}`, (d) => { d.station = [...(d.station ?? []), st]; });
+    grid.focusCell(stations().length - 1, 'name');
+  }
+
+  async function removeStations() {
+    const sel = grid.selection();
+    if (!sel.length) { store.log('Select the stations to delete (click their row numbers)', 'warn'); return; }
+    const names = sel.map((i) => stations()[i]?.name).filter(Boolean);
+    const used = names.filter((n) => tagsOf(n).length);
+    if (used.length) {
+      const k = used.reduce((a, n) => a + tagsOf(n).length, 0);
+      const ok = await confirmDialog({ title: 'Delete stations', text: `${used.join(', ')} ${used.length === 1 ? 'is' : 'are'} still used by ${k} tag(s). Delete anyway? Those tags show up in Problems until they are moved to another station. (Undo with Ctrl+Z.)`, okText: 'Delete', danger: true });
+      if (!ok) return;
+    }
+    const drop = new Set(sel);
+    edit(`Delete ${names.length} station(s)`, (d) => { d.station = (d.station ?? []).filter((_, i) => !drop.has(i)); });
+    grid.select([]);
+  }
+
+  function renderRest() {
+    count.textContent = `${stations().length} station(s) · ${tagsOf().length} tag(s) use this driver`;
+    grid.render();
+    const list = problems().filter((x) => x.severity !== 'note');
+    problemsHost.replaceChildren(...(list.length ? [h('h3', { text: 'Problems' }), ...list.map((x) => h('div', { class: 'st-empty', text: `${x.code} ${x.item}: ${x.message}` }))] : []));
+  }
+
+  function render() {
+    if (!form.contains(document.activeElement)) renderForm();
+    renderRest();
+  }
+
+  const offs = [
+    store.on('changed', ({ part: p }) => { if (p === part || p === 'tags') render(); }),
+    store.on('diagnostics', renderRest),
+    store.on('loaded', () => { renderForm(); renderRest(); }),
+  ];
+  renderForm();
+  renderRest();
+  return { kind: 'driver', part, el: doc, focus: () => {}, destroy() { offs.forEach((f) => f()); doc.remove(); } };
 }
 
 export function createDataDoc(root, ctx) {

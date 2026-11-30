@@ -16,6 +16,7 @@
 //! | `PUT /api/studio/automation` body Automation | `automation.toml` (removed when empty) |
 //! | `PUT /api/studio/texts` body Texts | `texts.toml` (removed when empty) |
 //! | `PUT /api/studio/meta` body ProjectMeta | `project.toml` |
+//! | `PUT /api/studio/drivers/{name}` body Driver | the existing `drivers/<name>.toml` it was loaded from |
 //!
 //! Every route needs a signed-in user (`moviclone_auth`; sign-in and user
 //! management are its `/api/auth/…` routes): any role may read the project,
@@ -55,7 +56,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use moviclone_model::{Alarm, Automation, ProjectMeta, Screen, Tag, Texts};
+use moviclone_model::{Alarm, Automation, DriverConfig, ProjectMeta, Screen, Tag, Texts};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,7 @@ pub fn routes(project_dir: PathBuf, auth: Arc<Auth>, reload_tx: watch::Sender<u6
         .route("/api/studio/automation", put(put_automation))
         .route("/api/studio/texts", put(put_texts))
         .route("/api/studio/meta", put(put_meta))
+        .route("/api/studio/drivers/:name", put(put_driver))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
 }
@@ -332,6 +334,75 @@ async fn put_meta(
     }
     save(state, me, "project settings", expected_version(&headers), |root| Ok(files::project_file(root)), move |root, _| {
         files::write_meta(root, &meta).map_err(ApiError::Internal)
+    })
+    .await
+}
+
+/// The file holding driver `name`: the one the project loader read it from, or
+/// `drivers/<name>.toml` when that exists (a project that does not load).
+/// Drivers are only edited here, never created: tags and stations refer to them.
+fn driver_file(root: &Path, name: &str) -> Result<PathBuf, ApiError> {
+    if let Some((_, map)) = snapshot(root).loaded {
+        return map
+            .drivers
+            .get(name)
+            .cloned()
+            .ok_or_else(|| ApiError::NotFound(format!("driver {name:?} does not exist")));
+    }
+    let path = files::default_driver_file(root, name);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(ApiError::NotFound(format!("driver {name:?} does not exist")))
+    }
+}
+
+/// Refuses settings no driver can run with; everything else (station names,
+/// unit ids, tags pointing at removed stations) is reported by the diagnostics.
+fn check_driver(config: &DriverConfig) -> Result<(), ApiError> {
+    let DriverConfig::ModbusTcp(m) = config;
+    if m.host.trim().is_empty() {
+        return Err(ApiError::BadRequest("host is empty".into()));
+    }
+    if m.port == 0 {
+        return Err(ApiError::BadRequest("port must be 1-65535".into()));
+    }
+    if m.poll_ms == 0 || m.timeout_ms == 0 {
+        return Err(ApiError::BadRequest("poll and timeout must be positive numbers of milliseconds".into()));
+    }
+    if let Some(s) = m.stations.iter().find(|s| s.name.trim().is_empty()) {
+        return Err(ApiError::BadRequest(format!("a station (unit id {}) has no name", s.unit_id)));
+    }
+    Ok(())
+}
+
+async fn put_driver(
+    State(state): State<AppState>,
+    me: Signed,
+    UrlPath(name): UrlPath<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut value: serde_json::Value = parse_body(&body, "driver")?;
+    let Some(obj) = value.as_object_mut() else {
+        return Err(ApiError::BadRequest("invalid driver: expected an object".into()));
+    };
+    // The project JSON flattens the file name into the driver; the file does not hold it.
+    match obj.remove("name") {
+        Some(serde_json::Value::String(n)) if n != name => {
+            return Err(ApiError::BadRequest(format!(
+                "driver name in the body ({n:?}) differs from the URL ({name:?}); drivers cannot be renamed here"
+            )))
+        }
+        Some(serde_json::Value::String(_)) | None => {}
+        Some(_) => return Err(ApiError::BadRequest("invalid driver: name must be a string".into())),
+    }
+    let config: DriverConfig =
+        serde_json::from_value(value).map_err(|e| ApiError::BadRequest(format!("invalid driver: {e}")))?;
+    check_driver(&config)?;
+    let target = move |root: &Path| driver_file(root, &name);
+    save(state, me, "driver", expected_version(&headers), target, move |_, path| {
+        files::write_driver(path, &config).map_err(ApiError::Internal)
     })
     .await
 }
