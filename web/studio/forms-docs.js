@@ -121,6 +121,14 @@ export const ADDRESSING = ['one-based', 'zero-based'];
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 
+/** Same rule as `valid_host` in crates/model: an IP address or a host name, no scheme, port or spaces. */
+export function validHost(host) {
+  const v = String(host ?? '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return v.split('.').every((n) => Number(n) <= 255);
+  if (v.includes(':')) return /^[0-9a-f:.]+$/i.test(v) && (v.match(/::/g) ?? []).length <= 1 && v.split(':').length >= 3;
+  return v.length > 0 && v.length <= 253 && /^[A-Za-z0-9_.-]+$/.test(v) && !/^[.-]|[.-]$|\.\./.test(v);
+}
+
 /**
  * A driver (drivers/<name>.toml): connection settings and stations, edited as
  * the part "driver:<name>". Renaming a station moves the tags addressed to it;
@@ -177,7 +185,7 @@ export function createDriverDoc(root, ctx, name) {
         ...field('Protocol', h('div', { class: 'ro', text: d.kind === 'modbus-tcp' ? 'Modbus TCP' : d.kind })),
         ...field('Description', desc),
         ...field('Host', input(d.host, (v) => {
-          if (!v.trim()) return refuse('Host must not be empty');
+          if (!validHost(v.trim())) return refuse(`"${v.trim()}" is not an IP address or host name (e.g. 192.168.1.20, without http:// or a port)`);
           edit(`Host of ${name}`, (x) => { x.host = v.trim(); });
         }), 'IP address or name of the device or gateway, e.g. 192.168.1.20.'),
         ...whole('port', 'Port', 1, 65535, 'Modbus TCP is usually 502.'),

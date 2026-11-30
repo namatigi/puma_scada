@@ -10,6 +10,7 @@ import { parsePoints, setNested } from './screen-props.js';
 import { setCondition } from './alarms-doc.js';
 import { parseDays, validTime, freeName } from './automation-doc.js';
 import { createStudioApi } from './studio-api.js';
+import { validHost } from './forms-docs.js';
 
 const results = [];
 let group = '';
@@ -262,6 +263,10 @@ async function run() {
     eq({ dirty: pend.dirty.sort(), deleted: pend.deleted }, { dirty: ['screen:New', 'screen:Popup'], deleted: ['screen:Pop'] });
     st.removeScreen('New');
     eq(st.pending().dirty, ['screen:Popup']);
+  });
+  await check('driver hosts: an IP address or host name only', () => {
+    eq(['192.168.3.40', 'plc-1.local', 'fe80::1', '', 'http://10.0.0.1', '10.0.0.1:502', 'plc 1', '10.0.0.300'].map(validHost),
+      [true, true, true, false, false, false, false, false]);
   });
   await check('a driver is its own part: edit, dirty, undo', () => {
     const st = createStore();

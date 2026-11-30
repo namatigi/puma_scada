@@ -688,7 +688,7 @@ async fn put_driver_saves_existing_driver_and_refuses_bad_bodies() {
 
     let saved = fx.read("drivers/meters.toml");
     let mut bad_bodies = Vec::new();
-    for (key, value) in [("host", json!("  ")), ("port", json!(0)), ("poll_ms", json!(0)), ("timeout_ms", json!(0)), ("kind", json!("profibus")), ("name", json!("other")), ("port", json!("x"))] {
+    for (key, value) in [("host", json!("  ")), ("host", json!("http://192.168.1.20")), ("host", json!("192.168.1.20:502")), ("host", json!("plc 1")), ("port", json!(0)), ("poll_ms", json!(0)), ("timeout_ms", json!(0)), ("kind", json!("profibus")), ("name", json!("other")), ("port", json!("x"))] {
         let mut b = d.clone();
         b[key] = value;
         bad_bodies.push(b);

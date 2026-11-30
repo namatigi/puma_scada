@@ -359,6 +359,13 @@ fn check_drivers(cx: &mut Ctx) {
     for d in &cx.p.drivers {
         let file = cx.src.driver(&d.name);
         let DriverConfig::ModbusTcp(m) = &d.config;
+        if !moviclone_model::valid_host(&m.host) {
+            cx.push(Severity::Error, "E025", file.clone(), "host".into(),
+                format!("{:?} is not an IP address or host name (e.g. 192.168.1.20, without http:// or a port)", m.host));
+        }
+        if m.port == 0 {
+            cx.push(Severity::Error, "E026", file.clone(), "port".into(), "port 0 cannot be connected to (Modbus TCP uses 502)".into());
+        }
         let mut names = HashSet::new();
         let mut ids = HashMap::new();
         for s in &m.stations {

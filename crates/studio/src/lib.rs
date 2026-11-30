@@ -361,8 +361,11 @@ fn driver_file(root: &Path, name: &str) -> Result<PathBuf, ApiError> {
 /// unit ids, tags pointing at removed stations) is reported by the diagnostics.
 fn check_driver(config: &DriverConfig) -> Result<(), ApiError> {
     let DriverConfig::ModbusTcp(m) = config;
-    if m.host.trim().is_empty() {
-        return Err(ApiError::BadRequest("host is empty".into()));
+    if !moviclone_model::valid_host(&m.host) {
+        return Err(ApiError::BadRequest(format!(
+            "host {:?} is not an IP address or host name (e.g. 192.168.1.20, without http:// or a port)",
+            m.host
+        )));
     }
     if m.port == 0 {
         return Err(ApiError::BadRequest("port must be 1-65535".into()));

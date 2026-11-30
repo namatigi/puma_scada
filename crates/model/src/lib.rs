@@ -452,6 +452,20 @@ pub struct ModbusTcp {
     pub stations: Vec<ModbusStation>,
 }
 
+/// Whether `host` can be a device's address: an IPv4 or IPv6 address or a
+/// host name (letters, digits, `-`, `.`, `_`), without a scheme, port or spaces.
+pub fn valid_host(host: &str) -> bool {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && !host.contains("..")
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModbusStation {

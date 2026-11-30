@@ -376,3 +376,26 @@ fn texts_are_checked() {
         assert!(c.contains(&code), "{code} in {c:?}");
     }
 }
+
+#[test]
+fn driver_host_and_port_are_checked() {
+    for (host, ok) in [
+        ("192.168.3.40", true),
+        ("plc-1.plant.local", true),
+        ("fe80::1", true),
+        ("", false),
+        ("http://192.168.3.40", false),
+        ("192.168.3.40:502", false),
+        ("plc 1", false),
+    ] {
+        assert_eq!(valid_host(host), ok, "{host:?}");
+        let mut p = base();
+        let DriverConfig::ModbusTcp(m) = &mut p.drivers[0].config;
+        m.host = host.into();
+        assert_eq!(codes(&p).contains(&"E025"), !ok, "{host:?}");
+    }
+    let mut p = base();
+    let DriverConfig::ModbusTcp(m) = &mut p.drivers[0].config;
+    m.port = 0;
+    assert!(codes(&p).contains(&"E026"));
+}
