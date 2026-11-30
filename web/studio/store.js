@@ -3,7 +3,7 @@
 // they edit through `store.edit(part, label, fn)` so every change is undoable,
 // marks the part dirty and notifies the panels.
 //
-// Parts: "screen:<name>", "tags", "alarms", "automation", "meta".
+// Parts: "screen:<name>", "driver:<name>", "tags", "alarms", "automation", "texts", "meta".
 
 import { clone } from './model.js';
 
@@ -42,6 +42,7 @@ export function createStore() {
   let coalesce = null; // {part, key, until} for nudges and typing
 
   const screenIndex = (name) => (project?.screens ?? []).findIndex((s) => s.name === name);
+  const driverIndex = (name) => (project?.drivers ?? []).findIndex((d) => d.name === name);
 
   function getPart(part) {
     if (!project) return undefined;
@@ -51,6 +52,7 @@ export function createStore() {
     if (part === 'texts') return project.texts;
     if (part === 'meta') return project.meta;
     if (part.startsWith('screen:')) return project.screens[screenIndex(part.slice(7))];
+    if (part.startsWith('driver:')) return project.drivers[driverIndex(part.slice(7))];
     return undefined;
   }
 
@@ -63,6 +65,9 @@ export function createStore() {
     else if (part.startsWith('screen:')) {
       const i = screenIndex(part.slice(7));
       if (i >= 0) project.screens[i] = value;
+    } else if (part.startsWith('driver:')) {
+      const i = driverIndex(part.slice(7));
+      if (i >= 0) project.drivers[i] = value;
     }
   }
 
@@ -71,6 +76,7 @@ export function createStore() {
   function parts() {
     const out = ['meta', 'tags', 'alarms', 'automation', 'texts'];
     for (const s of project?.screens ?? []) out.push(`screen:${s.name}`);
+    for (const d of project?.drivers ?? []) out.push(`driver:${d.name}`);
     return out;
   }
 

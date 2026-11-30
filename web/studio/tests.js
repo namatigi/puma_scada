@@ -263,6 +263,21 @@ async function run() {
     st.removeScreen('New');
     eq(st.pending().dirty, ['screen:Popup']);
   });
+  await check('a driver is its own part: edit, dirty, undo', () => {
+    const st = createStore();
+    const p = project();
+    p.drivers = [{ name: 'meters', kind: 'modbus-tcp', host: '10.0.0.5', port: 502, poll_ms: 500, timeout_ms: 5000, keep_open: true, station: [{ name: 'FM1', unit_id: 1, max_retries: 3 }] }];
+    st.load(p, [], { 'driver:meters': 'v1' });
+    ok(st.parts().includes('driver:meters'));
+    eq(st.version('driver:meters'), 'v1');
+    ok(!st.isDirty('driver:meters'));
+    st.edit('driver:meters', 'Host', (d) => { d.host = '10.0.0.6'; d.station.push({ name: 'FM2', unit_id: 2, max_retries: 3 }); });
+    eq(st.project.drivers[0].host, '10.0.0.6', 'the project holds the edited driver');
+    eq(st.pending().dirty, ['driver:meters']);
+    st.undo('driver:meters');
+    eq(st.getPart('driver:meters').station.length, 1);
+    ok(!st.isDirty('driver:meters'));
+  });
   await check('edits notify listeners', () => {
     const st = createStore();
     st.load(project());

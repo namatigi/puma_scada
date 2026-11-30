@@ -462,3 +462,8 @@ select.st-cell option { background: #252526; }
 .st-auto-note, .st-auto-hint { padding: 6px 10px 2px 16px; color: var(--st-dim); line-height: 1.4; }
 .st-auto-hint { padding: 14px; }
 .st-auto-doc .st-subtab { height: 22px; }
+
+/* Driver document: stations grid inside a scrolling form. */
+.st-driver-stations .st-grid-wrap { flex: none; max-height: 360px; overflow: auto; }
+.st-driver-stations .st-table { min-width: 0; }
+.st-driver-note { margin-top: 10px; color: var(--st-faint); }

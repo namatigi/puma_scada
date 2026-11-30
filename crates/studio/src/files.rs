@@ -1,8 +1,8 @@
 //! Writing project files: same TOML layout as `moviclone_model::save_project`,
 //! written atomically so a crash or a concurrent reader never sees half a file.
 
-use moviclone_model::io::{ALARMS_FILE, AUTOMATION_FILE, PROJECT_FILE, SCREENS_DIR, TAGS_FILE, TEXTS_FILE};
-use moviclone_model::{Alarm, Automation, ProjectMeta, Screen, Tag, Texts};
+use moviclone_model::io::{file_stem_for, ALARMS_FILE, AUTOMATION_FILE, DRIVERS_DIR, PROJECT_FILE, SCREENS_DIR, TAGS_FILE, TEXTS_FILE};
+use moviclone_model::{Alarm, Automation, DriverConfig, ProjectMeta, Screen, Tag, Texts};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -99,6 +99,16 @@ pub fn automation_file(root: &Path) -> PathBuf {
 }
 pub fn default_screen_file(root: &Path, name: &str) -> PathBuf {
     root.join(SCREENS_DIR).join(format!("{name}.toml"))
+}
+
+pub fn default_driver_file(root: &Path, name: &str) -> PathBuf {
+    root.join(DRIVERS_DIR).join(format!("{}.toml", file_stem_for(name)))
+}
+
+/// `drivers/<name>.toml`: one driver's connection and stations.
+pub fn write_driver(path: &Path, config: &DriverConfig) -> Result<(), String> {
+    let text = to_toml_checked(config)?;
+    write_atomic(path, &text).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 pub fn write_screen(path: &Path, screen: &Screen) -> Result<(), String> {
