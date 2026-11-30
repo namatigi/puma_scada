@@ -47,6 +47,7 @@ async function refresh() {
   const state = await invoke('launcher_state');
   $('version').textContent = `Version ${state.version}.`;
   $('simulate').checked = state.simulate;
+  $('lan').checked = state.lan;
   const list = $('recent');
   list.replaceChildren();
   if (!state.recent.length) {
@@ -69,6 +70,7 @@ $('open').addEventListener('click', () => run('Choose a project folder…', 'ope
 $('new').addEventListener('click', () => run('Choose an empty folder for the new project…', 'new_project'));
 $('import').addEventListener('click', () => run('Choose the Movicon.NExT project…', 'import_movicon'));
 $('simulate').addEventListener('change', (e) => invoke('set_simulate', { on: e.target.checked }));
+$('lan').addEventListener('change', (e) => invoke('set_lan', { on: e.target.checked }));
 
 // ---------------------------------------------------------------- depot setup
 

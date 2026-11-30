@@ -17,12 +17,15 @@ pub struct Settings {
     pub simulate: bool,
     /// The first-start depot setup has been done (or skipped).
     pub setup_done: bool,
+    /// Serve the HMI and the studio to other devices on the network (all
+    /// network cards) instead of this computer only.
+    pub lan: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         // An engineering PC rarely reaches the plant's devices: simulate by default.
-        Self { recent: Vec::new(), simulate: true, setup_done: false }
+        Self { recent: Vec::new(), simulate: true, setup_done: false, lan: false }
     }
 }
 

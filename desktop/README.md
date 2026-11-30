@@ -21,9 +21,11 @@ started.
   Blank Project…* (an empty folder; one blank 1920×1080 screen), *Import
   Movicon.NExT…* (a `.UFProject` into an empty folder, with `IMPORT-REPORT.md`).
 - **Studio**: the window shows the studio of the open project, served by the
-  runtime inside the app on `127.0.0.1` (port 47801, or the next free one).
+  runtime inside the app on `127.0.0.1` (port 47801, or the next free one),
+  or on the network (below).
 - **Menus**: *Project* (set up a depot, open, new, import, close, show folder), *Runtime*
-  (*Use the Simulator* on/off, *Open HMI Window* F6, HMI or studio in the
+  (*Use the Simulator* on/off, *Allow Other Devices on the Network* on/off,
+  *Network Addresses…*, *Open HMI Window* F6, HMI or studio in the
   browser, data folder, log file), *Help*. macOS also gets the usual app and
   Edit menus.
 - **Sign-in**: as with `moviclone-rt`. On first use of a project the studio
@@ -33,7 +35,7 @@ started.
   app's data folder, not in the project folder:
   - Windows: `%APPDATA%\com.moviclone.studio\projects\<name>-<id>\`
   - macOS: `~/Library/Application Support/com.moviclone.studio/projects/<name>-<id>/`
-- **Settings** (recent projects, simulator on/off): `settings.json` in the
+- **Settings** (recent projects, simulator and network on/off): `settings.json` in the
   app's config folder. **Log**: `moviclone.log` in the app's log folder
   (*Runtime › Show Log File*).
 - A project folder given on the command line opens at once
@@ -44,6 +46,26 @@ started.
 The simulator is on by default, since an engineering PC rarely reaches the
 plant's devices; switch it off in the launcher or *Runtime › Use the Simulator*
 to connect the project's drivers to the real devices (the project restarts).
+
+## HMI on tablets and other PCs
+
+By default the HMI and the studio are served to this computer only. Tick
+*Allow other devices on the network* in the launcher or *Runtime › Allow Other
+Devices on the Network* (the open project restarts) and the runtime listens on
+every network card, on the same port (47801, or the next free one). A dialog
+then lists the addresses to type on a tablet, e.g.
+`http://192.168.3.26:47801/hmi/` and `…/studio/`; *Runtime › Network
+Addresses…* shows them again (Wi-Fi addresses change from one network to the
+next).
+
+- Everyone signs in with a user of the project (viewers watch, operators
+  write, engineers edit in the studio). The first administrator can only be
+  created on this computer.
+- The first time, Windows Firewall asks whether to allow Moviclone Studio:
+  allow it on private networks. A device that cannot connect is usually
+  stopped by the firewall, or the PC is on a *Public* network profile.
+- Traffic is plain HTTP: use it on the plant or office network, not across
+  the internet.
 
 ## Installers (GitHub Actions)
 

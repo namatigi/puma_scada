@@ -249,7 +249,8 @@ cleared = true                   # also when they clear
 [`desktop/`](desktop/README.md) packages the studio, the HMI and the runtime
 as one installable program (Tauri): a launcher with recent projects, Open,
 New and Import Movicon.NExT, the studio in the app's window, the HMI in a
-second window, and the simulator on or off from the Runtime menu. Installers
+second window, the simulator on or off from the Runtime menu, and the HMI
+served to tablets on the network if wanted. Installers
 (`.msi`, setup `.exe`, universal `.dmg`) come from the *Desktop installers*
 GitHub Actions workflow when a `v*` tag is pushed.
 

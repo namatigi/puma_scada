@@ -14,11 +14,12 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod network;
 mod projects;
 
 use projects::Settings;
 use serde::Serialize;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -27,9 +28,6 @@ use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
-/// Ports tried first, so the studio keeps its origin (and its saved layout)
-/// from one start to the next. A random free port if all are taken.
-const PREFERRED_PORTS: std::ops::Range<u16> = 47801..47811;
 const MAIN: &str = "main";
 const HMI: &str = "hmi";
 
@@ -37,8 +35,11 @@ struct Running {
     rt: moviclone_rt::Runtime,
     dir: PathBuf,
     name: String,
+    /// Loopback address the app's windows use, whether or not the runtime
+    /// also serves the network.
     addr: SocketAddr,
     data: PathBuf,
+    lan: bool,
 }
 
 struct AppState {
@@ -73,6 +74,7 @@ fn main() {
             new_project,
             import_movicon,
             set_simulate,
+            set_lan,
             site_template,
             choose_folder,
             create_depot,
@@ -166,16 +168,6 @@ fn site_manifest(app: &AppHandle) -> PathBuf {
     }
 }
 
-fn pick_listen() -> SocketAddr {
-    for port in PREFERRED_PORTS {
-        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        if TcpListener::bind(addr).is_ok() {
-            return addr;
-        }
-    }
-    SocketAddr::from((Ipv4Addr::LOCALHOST, 0))
-}
-
 fn project_open(app: &AppHandle) -> bool {
     app.state::<AppState>().running.try_lock().map(|r| r.is_some()).unwrap_or(true)
 }
@@ -207,25 +199,31 @@ async fn open(app: &AppHandle, dir: PathBuf) -> Result<(), String> {
     stop_runtime(app).await;
     let name = projects::project_name(&dir);
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("projects").join(projects::data_key(&dir));
-    let simulate = state.settings().simulate;
+    let Settings { simulate, lan, .. } = state.settings();
     let mut args = moviclone_rt::Args::new(&dir);
-    args.listen = pick_listen();
+    args.listen = network::pick_listen(lan);
     args.simulate = simulate;
     args.studio = true;
     // A project with errors still opens: the engineer fixes it in the studio.
     args.allow_errors = true;
     args.web = web_dir(app);
     args.data = Some(data.clone());
-    tracing::info!(project = %dir.display(), simulate, data = %data.display(), "opening project");
+    tracing::info!(project = %dir.display(), simulate, lan, listen = %args.listen, data = %data.display(), "opening project");
     let rt = moviclone_rt::start(args).await.map_err(|e| format!("{e:#}"))?;
-    let addr = rt.local_addr();
-    *state.running.lock().await = Some(Running { rt, dir: dir.clone(), name: name.clone(), addr, data });
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, rt.local_addr().port()));
+    *state.running.lock().await = Some(Running { rt, dir: dir.clone(), name: name.clone(), addr, data, lan });
     state.update_settings(|s| s.remember(&dir));
 
     if let Some(w) = app.get_webview_window(MAIN) {
         let url: Url = format!("http://{addr}/studio/").parse().map_err(|e| format!("{e}"))?;
         w.navigate(url).map_err(|e| e.to_string())?;
-        let _ = w.set_title(&format!("{name} – Moviclone Studio{}", if simulate { " (simulator)" } else { "" }));
+        let mode = match (simulate, lan) {
+            (true, true) => " (simulator, on the network)",
+            (true, false) => " (simulator)",
+            (false, true) => " (on the network)",
+            (false, false) => "",
+        };
+        let _ = w.set_title(&format!("{name} – Moviclone Studio{mode}"));
     }
     refresh_menu(app, Some(&name));
     Ok(())
@@ -354,6 +352,41 @@ async fn action_simulate(app: &AppHandle, on: bool) {
     }
 }
 
+async fn action_lan(app: &AppHandle, on: bool) {
+    let state = app.state::<AppState>();
+    state.update_settings(|s| s.lan = on);
+    let dir = state.running.lock().await.as_ref().map(|r| r.dir.clone());
+    refresh_menu(app, None);
+    let Some(dir) = dir else { return };
+    // The listen address is chosen at start: restart the runtime.
+    let what = if on { "Open to the network" } else { "Close to the network" };
+    if !confirm_close(app, what).await {
+        state.update_settings(|s| s.lan = !on);
+        refresh_menu(app, None);
+        return;
+    }
+    match open(app, dir).await {
+        Ok(()) if on => show_addresses(app).await,
+        Ok(()) => {}
+        Err(e) => show_error(app, "The project could not be reopened", &e),
+    }
+}
+
+/// The addresses other devices use, for the open project.
+async fn show_addresses(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (port, lan) = match state.running.lock().await.as_ref() {
+        Some(r) => (r.addr.port(), r.lan),
+        None => return,
+    };
+    let text = if lan {
+        network::addresses_text(&network::lan_addresses(), port)
+    } else {
+        "The HMI and the studio are served to this computer only. Tick Runtime › Allow Other Devices on the Network to open them to tablets and other PCs.".into()
+    };
+    app.dialog().message(text).title("Network addresses").kind(MessageDialogKind::Info).show(|_| {});
+}
+
 fn spawn_action<F>(app: &AppHandle, title: &'static str, f: impl FnOnce(AppHandle) -> F + Send + 'static)
 where
     F: std::future::Future<Output = Result<bool, String>> + Send + 'static,
@@ -388,8 +421,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         project = project.separator().quit();
     }
     let simulate = CheckMenuItemBuilder::with_id("simulate", "Use the Simulator").checked(true).build(app)?;
+    let lan = CheckMenuItemBuilder::with_id("lan", "Allow Other Devices on the Network").checked(false).build(app)?;
     let runtime = SubmenuBuilder::new(app, "Runtime")
         .item(&simulate)
+        .item(&lan)
+        .item(&item("addresses", "Network Addresses…", None)?)
         .separator()
         .item(&item("hmi_window", "Open HMI Window", Some("F6"))?)
         .item(&item("hmi_browser", "Open HMI in Browser", None)?)
@@ -423,14 +459,16 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn refresh_menu(app: &AppHandle, _name: Option<&str>) {
     let Some(menu) = app.menu() else { return };
     let open = project_open(app);
-    for id in ["close", "project_folder", "hmi_window", "hmi_browser", "studio_browser", "data_folder"] {
+    for id in ["close", "project_folder", "hmi_window", "hmi_browser", "studio_browser", "data_folder", "addresses"] {
         if let Some(item) = menu.get(id).and_then(|k| k.as_menuitem().cloned()) {
             let _ = item.set_enabled(open);
         }
     }
-    let simulate = app.state::<AppState>().settings().simulate;
-    if let Some(item) = menu.get("simulate").and_then(|k| k.as_check_menuitem().cloned()) {
-        let _ = item.set_checked(simulate);
+    let Settings { simulate, lan, .. } = app.state::<AppState>().settings();
+    for (id, on) in [("simulate", simulate), ("lan", lan)] {
+        if let Some(item) = menu.get(id).and_then(|k| k.as_check_menuitem().cloned()) {
+            let _ = item.set_checked(on);
+        }
     }
 }
 
@@ -464,6 +502,15 @@ fn on_menu(app: &AppHandle, id: &str) {
             // The check mark has already flipped; read the wish from it.
             let on = app.menu().and_then(|m| m.get("simulate")).and_then(|k| k.as_check_menuitem().cloned()).and_then(|i| i.is_checked().ok()).unwrap_or(true);
             tauri::async_runtime::spawn(async move { action_simulate(&app, on).await });
+        }
+"lan" => {
+            let app = app.clone();
+            let on = app.menu().and_then(|m| m.get("lan")).and_then(|k| k.as_check_menuitem().cloned()).and_then(|i| i.is_checked().ok()).unwrap_or(false);
+            tauri::async_runtime::spawn(async move { action_lan(&app, on).await });
+        }
+        "addresses" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { show_addresses(&app).await });
         }
         "hmi_window" | "hmi_browser" | "studio_browser" | "project_folder" | "data_folder" => {
             let app = app.clone();
@@ -535,6 +582,7 @@ struct RecentProject {
 struct LauncherState {
     version: String,
     simulate: bool,
+    lan: bool,
     /// First start: show the depot setup.
     setup: bool,
     recent: Vec<RecentProject>,
@@ -546,6 +594,7 @@ fn launcher_state(app: AppHandle) -> LauncherState {
     LauncherState {
         version: app.package_info().version.to_string(),
         simulate: s.simulate,
+        lan: s.lan,
         setup: !s.setup_done && s.recent.is_empty(),
         recent: s
             .recent
@@ -583,6 +632,12 @@ async fn import_movicon(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 fn set_simulate(app: AppHandle, on: bool) {
     app.state::<AppState>().update_settings(|s| s.simulate = on);
+    refresh_menu(&app, None);
+}
+
+#[tauri::command]
+fn set_lan(app: AppHandle, on: bool) {
+    app.state::<AppState>().update_settings(|s| s.lan = on);
     refresh_menu(&app, None);
 }
 
