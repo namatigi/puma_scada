@@ -24,6 +24,7 @@ pub fn routes(auth: Arc<Auth>) -> Router {
         .route("/api/auth/password", put(put_password))
         .route("/api/auth/users", get(get_users))
         .route("/api/auth/users/:name", put(put_user).delete(delete_user))
+        .route("/api/audit", get(get_audit))
         .with_state(auth)
 }
 
@@ -102,6 +103,7 @@ async fn post_setup(State(auth): St, addr: Option<ConnectInfo<SocketAddr>>, Json
             Ok(())
         })?;
         tracing::info!(user = %name, "first administrator created");
+        crate::audit::record(Some(&name), "user-create", &name, Some("first administrator".into()), "", true);
         auth.sign_in(&name, &c.password)
     })
     .await?;
@@ -131,6 +133,7 @@ async fn put_password(State(auth): St, me: Signed, Json(p): Json<PasswordChange>
         })?;
         auth.end_sessions_of(&me.name, Some(me.token()));
         tracing::info!(user = %me.name, "password changed");
+        crate::audit::record(Some(&me.name), "password-change", &me.name, None, "", true);
         Ok(Json(json!({ "ok": true })))
     })
     .await
@@ -192,6 +195,7 @@ async fn put_user(State(auth): St, me: Signed, UrlPath(name): UrlPath<String>, J
             auth.end_sessions_of(&user.name, keep);
         }
         tracing::info!(by = %me.name, user = %user.name, role = %user.role, created, password = hash.is_some(), "user saved");
+        crate::audit::record(Some(&me.name), if created { "user-create" } else { "user-change" }, &user.name, Some(format!("role {}{}", user.role, if hash.is_some() { ", new password" } else { "" })), "", true);
         Ok(Json(json!({ "ok": true, "created": created, "user": user_json(&user.name, user.role) })))
     })
     .await
@@ -210,7 +214,33 @@ async fn delete_user(State(auth): St, me: Signed, UrlPath(name): UrlPath<String>
         })?;
         auth.end_sessions_of(&removed.name, None);
         tracing::info!(by = %me.name, user = %removed.name, "user removed");
+        crate::audit::record(Some(&me.name), "user-remove", &removed.name, None, "", true);
         Ok(Json(json!({ "ok": true })))
     })
     .await
+}
+
+#[derive(Deserialize, Default)]
+struct AuditQuery {
+    from: Option<i64>,
+    to: Option<i64>,
+    user: Option<String>,
+    action: Option<String>,
+    limit: Option<usize>,
+}
+
+/// `GET /api/audit` (engineers and administrators): the audit trail, newest first.
+async fn get_audit(me: Signed, axum::extract::Query(q): axum::extract::Query<AuditQuery>) -> Result<Json<Value>, AuthError> {
+    me.require(Role::Engineer, "reading the audit trail")?;
+    let Some(log) = crate::audit::installed() else {
+        return Ok(Json(json!({ "ok": true, "entries": [] })));
+    };
+    let to = q.to.unwrap_or(i64::MAX);
+    let from = q.from.unwrap_or(0);
+    let limit = q.limit.unwrap_or(500).clamp(1, 10_000);
+    let (user, action) = (q.user.filter(|u| !u.is_empty()), q.action.filter(|a| !a.is_empty()));
+    let entries = tokio::task::spawn_blocking(move || log.read(from, to, user.as_deref(), action.as_deref(), limit))
+        .await
+        .map_err(|e| AuthError::Internal(format!("task failed: {e}")))?;
+    Ok(Json(json!({ "ok": true, "entries": entries })))
 }

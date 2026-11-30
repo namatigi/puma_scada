@@ -33,20 +33,27 @@ export function createExplorer(root, { store, open, actions, isAdmin = () => fal
     const drivers = p.drivers.map((d) => ({ id: `driver:${d.name}`, label: d.name, icon: 'driver', doc: `driver:${d.name}`, title: `${d.kind} ${d.host ?? ''}`, children: (d.station ?? []).map((st) => ({ id: `station:${d.name}/${st.name}`, label: st.name, icon: 'server', doc: `driver:${d.name}`, title: `unit id ${st.unit_id}` })) }));
     const historians = (p.data.historian ?? []).map((x) => ({ id: `historian:${x.name}`, label: x.name, icon: 'historian', doc: 'data', title: `database ${x.database}` }));
     const loggers = (p.data.logger ?? []).map((x) => ({ id: `logger:${x.name}`, label: x.name, icon: 'loggers', doc: 'data', title: `table ${x.table}` }));
+    // Automation (automation.toml): one node per kind, one child per item.
+    const auto = (id, label, ic, tab, key, title, childIcon = ic) => {
+      const items = p.automation?.[key] ?? [];
+      return {
+        id, label, icon: ic, doc: `automation:${tab}`, count: items.length, dirty: store.isDirty('automation'), badge: errorsIn('automation.toml'),
+        children: items.map((x) => ({ id: `${key}:${x.name}`, label: x.name, icon: childIcon, doc: `automation:${tab}`, reveal: [key, x.name], title: title(x) })),
+      };
+    };
     const dim = (id, label, ic, children) => ({ id, label, icon: ic, dim: true, title: SOON, children });
     return [{
       id: 'project', label: p.meta.name, icon: 'folder', title: p.meta.description ?? 'Project', doc: 'settings', children: [
         dim('client', 'Client Configuration', 'client'),
         dim('logic', 'Logic', 'logic', [dim('logic:basic', 'Basic Script', 'logic'), dim('logic:iec', 'IEC 61131-3', 'logic')]),
-        dim('schedulers', 'Schedulers', 'scheduler'),
-        { id: 'reports', label: 'Reports', icon: 'folder', count: (p.meta.reports ?? []).length, title: 'Report layouts listed in project.toml (layouts are not converted yet)', doc: 'settings',
-          children: (p.meta.reports ?? []).map((r) => ({ id: `report:${r}`, label: r, icon: 'report', doc: 'settings', title: 'Layout not converted yet' })) },
+        auto('schedulers', 'Schedulers', 'scheduler', 'schedules', 'schedule', (x) => `${x.at}${x.days?.length ? ` ${x.days.join(' ')}` : ' daily'}`),
+        auto('reports', 'Reports', 'folder', 'reports', 'report', (x) => x.title ?? '', 'report'),
         { id: 'screens', label: 'Screens', icon: 'folder', count: screens.length, children: screens, menu: 'screens' },
         dim('parameters', 'Parameters', 'params'),
-        dim('texts', 'Texts', 'texts'),
+        { id: 'texts', label: 'Texts', icon: 'texts', doc: 'texts', count: Object.keys(p.texts?.text ?? {}).length, dirty: store.isDirty('texts'), badge: errorsIn('texts.toml'), title: `Texts in ${(p.texts?.languages ?? []).join(', ') || 'no languages yet'}; use them as @Id` },
         { id: 'xref', label: 'Cross Reference', icon: 'xref', doc: 'xref', title: 'Where every tag is used' },
-        dim('events', 'Events', 'events'),
-        dim('recipes', 'Recipes', 'recipes'),
+        auto('events', 'Events', 'events', 'events', 'event', (x) => `${x.tag} ${x.when}${x.limit !== undefined ? ` ${x.limit}` : ''}`),
+        auto('recipes', 'Recipes', 'recipes', 'recipes', 'recipe', (x) => (x.field ?? []).map((f) => f.name).join(', ')),
         {
           id: 'io', label: 'I/O Data Server', icon: 'server', children: [
             dim('structure', 'Data Structure', 'structure'),
@@ -96,7 +103,7 @@ export function createExplorer(root, { store, open, actions, isAdmin = () => fal
           else render();
         });
         row.addEventListener('dblclick', () => {
-          if (n.doc) open(n.doc, { node: n });
+          if (n.doc) { const d = open(n.doc, { node: n }); if (n.reveal) d?.reveal?.(...n.reveal); }
           else if (hasKids) toggle(n.id);
         });
         row.addEventListener('keydown', () => {});

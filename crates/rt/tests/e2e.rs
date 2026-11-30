@@ -271,7 +271,7 @@ async fn serves_the_bundle_live_values_and_writes_coils() {
 
     let bundle = get(addr, "/api/bundle").await;
     assert_eq!(bundle["meta"]["name"], "OXOAFRICA SCADA");
-    assert_eq!(bundle["tags"].as_array().unwrap().len(), 49);
+    assert_eq!(bundle["tags"].as_array().unwrap().len(), 53);
     assert!(bundle["alarms"].as_array().unwrap().len() > 20);
     assert_eq!(http(addr, "GET", "/hmi/", None).await.status, 200);
     assert_eq!(http(addr, "GET", "/studio/", None).await.status, 200);
@@ -507,5 +507,46 @@ async fn the_hmi_needs_a_user_and_operators_operate() {
     send(&mut ws, json!({"op": "write", "id": 3, "tag": "FM_01_START", "value": true})).await;
     let reply = recv_until(&mut ws, 10, "a write after signing out", |m| m["type"] == "write-result").await;
     assert_eq!(reply["ok"], false);
+    rig.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn recipes_and_reports() {
+    let rig = Rig::start().await;
+    let addr = rig.addr;
+
+    // The demo's batch targets recipe: save a set, apply it, see the values.
+    let list = get(addr, "/api/recipes").await;
+    let recipe = &list["recipes"][0];
+    assert_eq!(recipe["name"], "Batch targets");
+    assert_eq!(recipe["fields"].as_array().unwrap().len(), 4);
+    let set = json!({ "values": { "Gasoline": 30.5, "HFO": 12 } });
+    let r = http(addr, "PUT", "/api/recipes/Batch%20targets/sets/Morning", Some(&set)).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let r = http(addr, "POST", "/api/recipes/Batch%20targets/sets/Morning/apply", None).await;
+    assert_eq!((r.status, r.json()["ok"].clone()), (200, json!(true)), "{}", r.body);
+    let values = get(addr, "/api/values").await;
+    assert_eq!(values["FM_04_Batch_Target"]["v"], json!(30.5));
+    assert_eq!(values["FM_01_Batch_Target"]["v"], json!(12.0));
+    let saved = get(addr, "/api/recipes").await;
+    assert_eq!(saved["recipes"][0]["sets"]["Morning"]["saved_by"], "admin", "the set records who saved it");
+    let r = http(addr, "POST", "/api/recipes/Batch%20targets/capture/Now", None).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["set"]["values"]["Gasoline"], json!(30.5));
+    let r = http(addr, "PUT", "/api/recipes/Batch%20targets/sets/Bad", Some(&json!({ "values": { "Diesel": 1 } }))).await;
+    assert_eq!(r.status, 400, "unknown field");
+
+    // A meter panel's report: written to the data folder, served as a page.
+    let r = http(addr, "POST", "/api/reports/Report1/generate", Some(&json!({}))).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let url = r.json()["report"]["url"].as_str().unwrap().to_string();
+    let page = http(addr, "GET", &url, None).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("HFO meter FM_01") && page.body.contains("FM_01_MassFlow") && page.body.contains(">admin<"), "{}", &page.body[..400.min(page.body.len())]);
+    assert!(rig.dir.path().join("data/reports").read_dir().unwrap().count() >= 1);
+    let listed = get(addr, "/api/reports").await;
+    assert!(listed["files"].as_array().unwrap().iter().any(|f| f["url"] == json!(url)));
+    assert_eq!(http(addr, "GET", "/api/reports/files/..%2Fusers.toml", None).await.status, 400);
+    assert_eq!(http(addr, "POST", "/api/reports/Nope/generate", None).await.status, 400);
     rig.stop().await;
 }

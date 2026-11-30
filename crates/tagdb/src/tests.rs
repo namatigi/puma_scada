@@ -18,6 +18,8 @@ fn project() -> Project {
         }),
         historian: None,
         legacy_id: None,
+        unit: None,
+        scale: None,
     };
     Project {
         tags: vec![
@@ -132,4 +134,38 @@ async fn write_without_driver_fails_cleanly() {
     let s = TagStore::new(&project());
     let reset = s.id("Reset").unwrap();
     assert_eq!(s.write(reset, Value::Bool(true)).await, Err(WriteError::NoDriver("bus".into())));
+}
+
+#[tokio::test]
+async fn scaled_tags_read_and_write_engineering_values() {
+    let mut p = project();
+    // Raw 0..27648 (a 4-20 mA input card) is 0..150 t/h.
+    p.tags[0].data_type = DataType::I16;
+    p.tags[0].access = Access::ReadWrite;
+    p.tags[0].scale = Some(Scale { raw_min: 0.0, raw_max: 27648.0, eng_min: 0.0, eng_max: 150.0, clamp: false });
+    let s = TagStore::new(&p);
+    let flow = s.id("Flow").unwrap();
+    s.update(flow, Value::Int(13824), Quality::Good);
+    assert_eq!(s.get(flow).value, Value::Float(75.0), "raw half scale is 75 t/h");
+
+    let (tx, mut rx) = mpsc::channel(4);
+    s.register_writer("bus", tx);
+    let store = s.clone();
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = sent.clone();
+    tokio::spawn(async move {
+        while let Some(req) = rx.recv().await {
+            seen.lock().unwrap().push(req.value.clone());
+            store.update(req.id, req.value.clone(), Quality::Good);
+            let _ = req.reply.send(Ok(()));
+        }
+    });
+    s.write(flow, Value::Float(30.0)).await.unwrap();
+    assert_eq!(sent.lock().unwrap()[0], Value::Int(5530), "30 t/h goes to the device as 5529.6, rounded");
+    assert!(matches!(s.get(flow).value, Value::Float(v) if (v - 30.003).abs() < 0.01));
+    // Memory tags are never scaled.
+    p.tags[2].scale = Some(Scale { raw_min: 0.0, raw_max: 10.0, eng_min: 0.0, eng_max: 100.0, clamp: true });
+    assert!(TagStore::new(&p).scale(2).is_none());
+    let sc = Scale { raw_min: 4.0, raw_max: 20.0, eng_min: 0.0, eng_max: 10.0, clamp: true };
+    assert_eq!((sc.to_eng(2.0), sc.to_eng(12.0), sc.to_raw(5.0)), (0.0, 5.0, 12.0));
 }

@@ -172,7 +172,7 @@ mod tests {
         let (persist, tail, _) = Persist::open(&dir).unwrap();
         let w = PersistWriter::start(persist, tail).unwrap();
         for i in 0..500 {
-            w.events(vec![AlarmEvent { ts: i, name: "A".into(), event: EventKind::Activated, value: Value::Int(i), user: None }]);
+            w.events(vec![AlarmEvent { ts: i, name: "A".into(), event: EventKind::Activated, value: Value::Int(i), user: None, comment: None }]);
             w.snapshot(snap(i % 2 == 1));
         }
         w.flush().await.unwrap();

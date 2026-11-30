@@ -23,6 +23,7 @@ const MAX_BATCH: usize = 1024;
 pub enum AlarmError {
     UnknownAlarm(String),
     InvalidDuration(String),
+    InvalidComment(String),
 }
 
 impl fmt::Display for AlarmError {
@@ -30,6 +31,7 @@ impl fmt::Display for AlarmError {
         match self {
             AlarmError::UnknownAlarm(n) => write!(f, "alarm {n:?} does not exist"),
             AlarmError::InvalidDuration(m) => write!(f, "invalid shelve duration: {m}"),
+            AlarmError::InvalidComment(m) => f.write_str(m),
         }
     }
 }
@@ -213,6 +215,34 @@ impl AlarmEngine {
         Ok(())
     }
 
+    /// Adds an operator's note to the alarm's journal (1 to 500 characters).
+    pub fn comment(&self, name: &str, text: &str, user: Option<&str>) -> Result<(), AlarmError> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > 500 {
+            return Err(AlarmError::InvalidComment("a comment has 1 to 500 characters".into()));
+        }
+        let now = self.now();
+        let mut inner = self.lock();
+        let idx = index(&inner, name)?;
+        let slot = &inner.slots[idx];
+        let event = AlarmEvent {
+            ts: now.ms,
+            name: slot.def.name.clone(),
+            event: EventKind::Commented,
+            value: slot.view().value,
+            user: user.map(str::to_string),
+            comment: Some(text.to_string()),
+        };
+        tracing::info!(alarm = %event.name, user = user.unwrap_or("-"), "alarm comment");
+        if inner.journal.len() == JOURNAL_KEEP {
+            inner.journal.pop_front();
+        }
+        inner.journal.push_back(event.clone());
+        let _ = self.events.send(event.clone());
+        inner.persist.events(vec![event]);
+        Ok(())
+    }
+
     pub fn unshelve(&self, name: &str, user: Option<&str>) -> Result<(), AlarmError> {
         let now = self.now();
         let mut inner = self.lock();
@@ -277,10 +307,10 @@ impl AlarmEngine {
             for kind in kinds {
                 let slot = &inner.slots[idx];
                 let user = match kind {
-                    EventKind::Acked | EventKind::Shelved | EventKind::Unshelved => user.map(str::to_string),
+                    EventKind::Acked | EventKind::Shelved | EventKind::Unshelved | EventKind::Commented => user.map(str::to_string),
                     EventKind::Activated | EventKind::Cleared => None,
                 };
-                events.push(AlarmEvent { ts: now.ms, name: slot.def.name.clone(), event: kind, value: slot.view().value, user });
+                events.push(AlarmEvent { ts: now.ms, name: slot.def.name.clone(), event: kind, value: slot.view().value, user, comment: None });
             }
         }
         if events.is_empty() {

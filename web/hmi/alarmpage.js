@@ -5,7 +5,7 @@ import { h } from '../shared/svg.js';
 import { createAlarmList } from '../shared/alarmlist.js';
 import { formatDateTime, formatValue, formatAge } from '../shared/format.js';
 
-const EVENT_LABEL = { activated: 'Activated', cleared: 'Cleared', acked: 'Acknowledged', shelved: 'Shelved', unshelved: 'Unshelved' };
+const EVENT_LABEL = { activated: 'Activated', cleared: 'Cleared', acked: 'Acknowledged', shelved: 'Shelved', unshelved: 'Unshelved', commented: 'Note' };
 
 /**
  * @param {HTMLElement} host
@@ -17,7 +17,7 @@ export function createAlarmPage(host, opts) {
   const journalBody = h('tbody');
   const journal = h('div', { class: 'hmi-journal', hidden: true },
     h('div', { class: 'mc-table-scroll' }, h('table', { class: 'mc-table' },
-      h('thead', {}, h('tr', {}, ['Time', 'Alarm', 'Event', 'Value', 'User'].map((t) => h('th', { text: t })))), journalBody)),
+      h('thead', {}, h('tr', {}, ['Time', 'Alarm', 'Event', 'Value', 'User', 'Note'].map((t) => h('th', { text: t })))), journalBody)),
     h('div', { class: 'mc-refresh-bar' }, h('span', { class: 'mc-htable-status', text: 'Newest first' }), h('button', { type: 'button', class: 'mc-refresh', text: '⟳ Refresh', onclick: () => loadJournal() })));
   const diag = h('div', { class: 'hmi-diag', hidden: true });
   const tabs = [['Alarms', listHost], ['Journal', journal], ['Diagnostics', diag]];
@@ -44,10 +44,11 @@ export function createAlarmPage(host, opts) {
         h('td', { text: e.name }),
         h('td', { text: EVENT_LABEL[e.event] ?? e.event }),
         h('td', { class: 'mc-num', text: formatValue(e.value, { format: '#0.###' }) }),
-        h('td', { text: e.user ?? '' }))));
-      if (!events.length) journalBody.replaceChildren(h('tr', { class: 'mc-empty' }, h('td', { colspan: 5, text: 'No alarm events yet' })));
+        h('td', { text: e.user ?? '' }),
+        h('td', { class: 'hmi-note', text: e.comment ?? '' }))));
+      if (!events.length) journalBody.replaceChildren(h('tr', { class: 'mc-empty' }, h('td', { colspan: 6, text: 'No alarm events yet' })));
     } catch (err) {
-      journalBody.replaceChildren(h('tr', { class: 'mc-empty' }, h('td', { colspan: 5, text: `Journal not available: ${err.message}` })));
+      journalBody.replaceChildren(h('tr', { class: 'mc-empty' }, h('td', { colspan: 6, text: `Journal not available: ${err.message}` })));
     }
   }
 

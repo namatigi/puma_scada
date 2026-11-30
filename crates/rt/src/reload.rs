@@ -34,7 +34,7 @@ pub enum Change {
     None,
     /// Swap the served project only.
     Project,
-    /// Restart the historian and the alarm engine.
+    /// Restart the historian, the alarm engine, automation and the OPC UA server.
     Services,
     /// New tag store, drivers and simulator, then the services.
     Core,
@@ -43,7 +43,7 @@ pub enum Change {
 pub fn classify(old: &Project, new: &Project) -> Change {
     if old.tags != new.tags || old.drivers != new.drivers {
         Change::Core
-    } else if old.alarms != new.alarms || old.data != new.data {
+    } else if old.alarms != new.alarms || old.data != new.data || old.automation != new.automation || old.meta.opcua != new.meta.opcua || old.meta.email != new.meta.email {
         Change::Services
     } else if old != new {
         Change::Project

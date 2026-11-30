@@ -15,6 +15,14 @@ pub use io::{load_project, save_project, LoadError, SourceMap};
 pub mod alarm;
 pub use alarm::{Alarm, AlarmCondition, AlarmSeverity};
 
+pub mod automation;
+pub mod texts;
+pub use texts::Texts;
+pub mod animation;
+pub mod expr;
+pub use animation::{AccessLevel, Animation, Style};
+pub use automation::{Automation, Event, EventWhen, Recipe, RecipeField, ReportLayout, Schedule, Weekday};
+
 /// A whole project, assembled from its files. Also the shape of the JSON
 /// "bundle" that the runtime serves to the HMI and studio (`GET /api/bundle`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -30,6 +38,12 @@ pub struct Project {
     pub alarms: Vec<Alarm>,
     #[serde(default)]
     pub screens: Vec<Screen>,
+    /// Events, recipes, report layouts and schedules (`automation.toml`).
+    #[serde(default)]
+    pub automation: Automation,
+    /// Texts in several languages (`texts.toml`).
+    #[serde(default)]
+    pub texts: Texts,
 }
 
 impl Project {
@@ -69,6 +83,101 @@ pub struct ProjectMeta {
     pub reports: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    /// The runtime's OPC UA server (`[opcua]`); none when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opcua: Option<OpcUaSettings>,
+    /// Alarm notification by email (`[email]`); none when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<EmailSettings>,
+}
+
+/// SMTP server and who gets which alarms by email.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmailSettings {
+    pub server: String,
+    #[serde(default = "default_smtp_port")]
+    pub port: u16,
+    /// `starttls` (port 587), `tls` (port 465) or `none` (a relay on a trusted network).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub security: EmailSecurity,
+    /// Sender address, e.g. `SCADA Kurasini <scada@depot.example>`.
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// `secret://name`, from `MOVICLONE_SECRET_<NAME>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<SecretRef>,
+    #[serde(rename = "notify", default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<EmailRule>,
+}
+
+fn default_smtp_port() -> u16 {
+    587
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EmailSecurity {
+    #[default]
+    Starttls,
+    Tls,
+    None,
+}
+
+/// Alarms of at least `severity` (and of `area`, when given) are mailed to `to`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmailRule {
+    pub to: Vec<String>,
+    #[serde(default = "default_rule_severity")]
+    pub severity: AlarmSeverity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    /// Also mail when the alarm clears.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cleared: bool,
+}
+
+fn default_rule_severity() -> AlarmSeverity {
+    AlarmSeverity::High
+}
+
+/// OPC UA server (IEC 62541) of the runtime: the project's tags as variables
+/// that clients browse, read, subscribe to and (operators) write. Users are the
+/// HMI's users; viewers read, operators and above also write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpcUaSettings {
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub enabled: bool,
+    /// Address and port to listen on (`0.0.0.0:4840`: every network interface).
+    #[serde(default = "default_opcua_listen")]
+    pub listen: String,
+    /// Host name clients use in endpoint URLs; the computer's name when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// Clients may browse and read without signing in (never write).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anonymous: bool,
+    /// Also offer an endpoint without signing and encryption (security policy
+    /// None). User names and passwords are never accepted on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_unencrypted: bool,
+    /// Accept every client application certificate instead of only those in
+    /// `<data>/opcua/pki/trusted` (new ones land in `pki/rejected`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trust_all_clients: bool,
+}
+
+pub fn default_opcua_listen() -> String {
+    "0.0.0.0:4840".into()
+}
+
+impl Default for OpcUaSettings {
+    fn default() -> Self {
+        Self { enabled: true, listen: default_opcua_listen(), host: None, anonymous: false, allow_unencrypted: false, trust_all_clients: false }
+    }
 }
 
 impl Default for ProjectMeta {
@@ -82,6 +191,8 @@ impl Default for ProjectMeta {
             sampling: Sampling::default(),
             reports: Vec::new(),
             origin: None,
+            opcua: None,
+            email: None,
         }
     }
 }
@@ -135,6 +246,47 @@ pub struct Tag {
     /// Identifier in the system the tag was imported from (Movicon NodeId GUID).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_id: Option<String>,
+    /// Engineering unit, e.g. `mTon/hr`; displays without their own unit show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// Linear scaling of a device tag: the device's raw range maps onto the
+    /// engineering range (reads raw → engineering, writes back).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<Scale>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scale {
+    pub raw_min: f64,
+    pub raw_max: f64,
+    pub eng_min: f64,
+    pub eng_max: f64,
+    /// Keep engineering values inside eng_min..eng_max.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clamp: bool,
+}
+
+impl Scale {
+    pub fn is_valid(&self) -> bool {
+        self.raw_max != self.raw_min && [self.raw_min, self.raw_max, self.eng_min, self.eng_max].iter().all(|v| v.is_finite())
+    }
+    /// Raw device value to engineering value.
+    pub fn to_eng(&self, raw: f64) -> f64 {
+        let v = self.eng_min + (raw - self.raw_min) * (self.eng_max - self.eng_min) / (self.raw_max - self.raw_min);
+        if self.clamp {
+            v.clamp(self.eng_min.min(self.eng_max), self.eng_min.max(self.eng_max))
+        } else {
+            v
+        }
+    }
+    /// Engineering value to raw device value.
+    pub fn to_raw(&self, eng: f64) -> f64 {
+        if self.eng_max == self.eng_min {
+            return self.raw_min;
+        }
+        self.raw_min + (eng - self.eng_min) * (self.raw_max - self.raw_min) / (self.eng_max - self.eng_min)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -334,8 +486,11 @@ fn default_timeout_ms() -> u32 {
 fn default_retries() -> u32 {
     3
 }
-fn default_true() -> bool {
+pub(crate) fn default_true() -> bool {
     true
+}
+pub(crate) fn is_true(v: &bool) -> bool {
+    *v
 }
 
 // ---------------------------------------------------------------- data.toml
@@ -497,6 +652,36 @@ pub struct Element {
     pub rotation: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_click: Vec<Command>,
+    /// The least role that may operate the object (default: operator).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<AccessLevel>,
+    #[serde(default, skip_serializing_if = "Style::is_empty")]
+    pub style: Style,
+    #[serde(default, skip_serializing_if = "Animation::is_empty")]
+    pub animation: Animation,
+}
+
+impl Element {
+    /// Kinds that draw a text an animation can replace (labels and buttons
+    /// always do).
+    pub fn kind_has_text(&self) -> bool {
+        matches!(self.kind, ElementKind::Label { .. } | ElementKind::Button { .. } | ElementKind::Shape { .. })
+    }
+
+    /// The tag an element reads or writes directly (not through animations).
+    pub fn tag(&self) -> Option<&str> {
+        match &self.kind {
+            ElementKind::Display { tag, .. }
+            | ElementKind::Pipeline { tag, .. }
+            | ElementKind::Symbol { tag, .. }
+            | ElementKind::Gauge { tag, .. }
+            | ElementKind::BarGraph { tag, .. }
+            | ElementKind::Slider { tag, .. }
+            | ElementKind::Switch { tag, .. }
+            | ElementKind::ComboBox { tag, .. } => tag.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -572,6 +757,143 @@ pub enum ElementKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         area: Option<String>,
     },
+    /// Rectangle, ellipse, line or polygon, with an optional text (colours in `style`).
+    Shape {
+        shape: ShapeKind,
+        /// Line and polygon points, relative to the element.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        points: Vec<[f64; 2]>,
+        /// Corner radius of a rectangle.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        radius: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// A picture: an http(s) URL, a path under the web folder, or a data: URL.
+    Image {
+        src: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        fit: ImageFit,
+    },
+    /// Round dial with a needle.
+    Gauge {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tag: Option<String>,
+        #[serde(default)]
+        min: f64,
+        #[serde(default = "hundred")]
+        max: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
+        /// Coloured ranges on the scale: each from its `at` to the next one.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bands: Vec<animation::ColorStep>,
+    },
+    /// Bar with a scale.
+    BarGraph {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tag: Option<String>,
+        #[serde(default)]
+        min: f64,
+        #[serde(default = "hundred")]
+        max: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
+        #[serde(default, skip_serializing_if = "is_default")]
+        direction: animation::Direction,
+        /// The bar takes the colour of the last band its value reaches.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bands: Vec<animation::ColorStep>,
+    },
+    /// Operators drag to set a numeric tag.
+    Slider {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tag: Option<String>,
+        #[serde(default)]
+        min: f64,
+        #[serde(default = "hundred")]
+        max: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<f64>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        vertical: bool,
+    },
+    /// On/off switch for a boolean tag.
+    Switch {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tag: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_text: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        off_text: Option<String>,
+    },
+    /// Drop-down list; choosing an entry writes its value to the tag.
+    ComboBox {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tag: Option<String>,
+        #[serde(rename = "option", default)]
+        options: Vec<ComboOption>,
+    },
+    /// Time of the operator's computer, as text or an analog clock face.
+    Clock {
+        /// e.g. `HH:mm:ss`, `dd/MM/yyyy HH:mm`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        analog: bool,
+    },
+    /// One line with the newest active alarm (and how many there are).
+    AlarmBanner {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<String>,
+    },
+    /// Another screen drawn inside this one, scaled to the element.
+    EmbeddedScreen { screen: String },
+    /// Current values of several tags as bars.
+    Chart {
+        #[serde(default)]
+        tags: Vec<String>,
+        #[serde(default)]
+        min: f64,
+        #[serde(default = "hundred")]
+        max: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+    },
+}
+
+fn hundred() -> f64 {
+    100.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShapeKind {
+    Rectangle,
+    Ellipse,
+    Line,
+    Polygon,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ImageFit {
+    #[default]
+    Contain,
+    Cover,
+    Stretch,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComboOption {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 fn default_trend_span() -> u32 {
@@ -599,6 +921,25 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output_dir: Option<String>,
     },
+    /// Show a recipe, write one of its value sets to the devices, or store the
+    /// current values as a set.
+    Recipe {
+        recipe: String,
+        #[serde(default, skip_serializing_if = "is_default")]
+        op: RecipeOp,
+        /// The value set (`apply`, `save-current`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        set: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RecipeOp {
+    #[default]
+    Show,
+    Apply,
+    SaveCurrent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -613,7 +954,7 @@ pub enum WriteMode {
     Pulse,
 }
 
-fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+pub(crate) fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 

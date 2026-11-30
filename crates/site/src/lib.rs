@@ -163,15 +163,49 @@ pub fn build(template: &Project, manifest: &Manifest, choice: &Choice) -> Result
     for r in &manifest.restack {
         restack(template, &mut p, r);
     }
+    prune_automation(&mut p, &removed_tags, &removed_screens);
     if p.meta.main_screen.as_ref().is_some_and(|m| removed_screens.contains(m)) {
         p.meta.main_screen = p.screens.first().map(|s| s.name.clone());
     }
     Ok(p)
 }
 
+/// Automation without the removed meters: their events, report tags (and
+/// reports left without tags, with the commands that run them), recipe fields.
+fn prune_automation(p: &mut Project, tags: &HashSet<String>, screens: &HashSet<String>) {
+    let a = &mut p.automation;
+    a.events.retain(|e| !tags.contains(&e.tag));
+    for r in &mut a.reports {
+        r.tags.retain(|t| !tags.contains(t));
+    }
+    let gone: HashSet<String> = a.reports.iter().filter(|r| r.tags.is_empty()).map(|r| r.name.clone()).collect();
+    a.reports.retain(|r| !r.tags.is_empty());
+    p.meta.reports.retain(|r| !gone.contains(r));
+    let keeps = |c: &moviclone_model::Command| -> bool {
+        let names_gone = matches!(c, moviclone_model::Command::Report { report, .. } if gone.contains(report));
+        let v = serde_json::to_value(c).unwrap_or(Value::Null);
+        !names_gone && !refers(&v, tags, screens)
+    };
+    for e in &mut a.events {
+        e.commands.retain(keeps);
+    }
+    for s in &mut a.schedules {
+        s.commands.retain(keeps);
+    }
+    a.schedules.retain(|s| !s.commands.is_empty());
+    for r in &mut a.recipes {
+        r.fields.retain(|f| !tags.contains(&f.tag));
+    }
+    a.recipes.retain(|r| !r.fields.is_empty());
+}
+
 /// `el` without references to removed tags or screens: tag lists (trend pens)
 /// lose those tags; an element that still names one is dropped (`None`).
 fn without_refs(el: Element, tags: &HashSet<String>, screens: &HashSet<String>) -> Result<Option<Element>> {
+    // Animations name tags inside expressions ("FM_01_MassFlow > 1").
+    if el.animation.tags().iter().any(|t| tags.contains(t)) {
+        return Ok(None);
+    }
     let mut v = serde_json::to_value(&el)?;
     if let Some(list) = v.get_mut("tags").and_then(Value::as_array_mut) {
         let before = list.len();

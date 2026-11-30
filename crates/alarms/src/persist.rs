@@ -157,7 +157,7 @@ mod tests {
     use moviclone_tagdb::Value;
 
     fn event(ts: i64) -> AlarmEvent {
-        AlarmEvent { ts, name: "A".into(), event: EventKind::Activated, value: Value::Int(ts), user: None }
+        AlarmEvent { ts, name: "A".into(), event: EventKind::Activated, value: Value::Int(ts), user: None, comment: None }
     }
 
     fn temp_dir(name: &str) -> PathBuf {

@@ -3,11 +3,12 @@
 
 import * as g from './geometry.js';
 import { tomlValue, tomlTableBody, elementsToml, tomlArrayOfTables, tomlString } from './toml.js';
-import { newElement, nextId, setField, whereUsed, usageCounts, renameTagRefs, renameScreenRefs, localScreenChecks, parseItem, isScreenName, ELEMENT_KINDS } from './model.js';
+import { newElement, nextId, setField, whereUsed, usageCounts, renameTagRefs, renameAutomationTag, renameScreenRefs, renameInExpression, animationExpressions, localScreenChecks, parseItem, isScreenName, ELEMENT_KINDS } from './model.js';
 import { createStore } from './store.js';
 import { keyOf, fuzzyScore, createCommands } from './commands.js';
-import { parsePoints } from './screen-props.js';
+import { parsePoints, setNested } from './screen-props.js';
 import { setCondition } from './alarms-doc.js';
+import { parseDays, validTime, freeName } from './automation-doc.js';
 import { createStudioApi } from './studio-api.js';
 
 const results = [];
@@ -147,9 +148,47 @@ async function run() {
   await check('tag rename follows references', () => {
     const p = project();
     const r = renameTagRefs(p, 'Pump', 'Pump1');
-    eq(r, { screens: ['Main'], alarms: false });
+    eq(r, { screens: ['Main'], alarms: false, automation: false });
     eq(p.screens[0].element[1].on_click[1].tag, 'Pump1');
     eq(p.screens[0].element[2].tags, ['Flow', 'Pump1']);
+  });
+  await check('automation: tag references, rename, days and times', () => {
+    const p = project();
+    p.automation = {
+      event: [{ name: 'E', tag: 'Pump', when: 'becomes-true', command: [{ action: 'write-tag', tag: 'Flow', value: '0' }] }],
+      recipe: [{ name: 'R', field: [{ name: 'Speed', tag: 'Pump' }] }],
+      report: [{ name: 'Rep', tags: ['Flow', 'Pump'] }],
+      schedule: [{ name: 'S', at: '06:00', command: [{ action: 'report', report: 'Rep', tags: ['Pump'] }] }],
+    };
+    eq(whereUsed(p, 'Pump').filter((u) => u.kind === 'automation').map((u) => `${u.type}:${u.id}`), ['event:E', 'recipe:R', 'report:Rep', 'schedule:S']);
+    eq(usageCounts(p).get('Flow') >= 2, true);
+    eq(renameAutomationTag(p.automation, 'Pump', 'P2'), true);
+    eq([p.automation.event[0].tag, p.automation.recipe[0].field[0].tag, p.automation.report[0].tags[1], p.automation.schedule[0].command[0].tags[0]], ['P2', 'P2', 'P2', 'P2']);
+    eq(renameAutomationTag(p.automation, 'Nope', 'X'), false);
+    eq(parseDays('Mon, tuesday;FRI'), ['mon', 'tue', 'fri']);
+    eq(parseDays(''), []);
+    eq(parseDays('funday'), null);
+    eq([validTime('06:00'), validTime('23:59'), validTime('24:00'), validTime('6:00')], [true, true, false, false]);
+    eq(freeName('Report', ['Report', 'Report2']), 'Report3');
+  });
+  await check('animation expressions follow tag renames and are where-used', () => {
+    eq(renameInExpression('Pump > 1 and Pump_2 or not Pump', 'Pump', 'P9'), 'P9 > 1 and Pump_2 or not P9');
+    eq(renameInExpression("Mode == 'Pump'", 'Pump', 'X'), "Mode == 'X'", 'quoted text is not special-cased: ');
+    const p = project();
+    p.screens[0].element[0].animation = { visible: 'Pump', bar: { value: 'Pump * 2', min: 0, max: 10 } };
+    eq(animationExpressions(p.screens[0].element[0]).map(([n]) => n), ['visible', 'fill level']);
+    ok(whereUsed(p, 'Pump').some((u) => u.role === 'animation visible'), 'where used');
+    renameTagRefs(p, 'Pump', 'Pump1');
+    eq(p.screens[0].element[0].animation, { visible: 'Pump1', bar: { value: 'Pump1 * 2', min: 0, max: 10 } });
+  });
+  await check('nested style and animation fields are set and cleaned up', () => {
+    const el = { id: 'x' };
+    setNested(el, 'style.font_size', 14);
+    setNested(el, 'animation.bar.max', 50);
+    eq(el, { id: 'x', style: { font_size: 14 }, animation: { bar: { max: 50 } } });
+    setNested(el, 'animation.bar.max', '');
+    setNested(el, 'style.font_size', undefined);
+    eq(el, { id: 'x' });
   });
   await check('screen rename retargets buttons', () => {
     const p = project();

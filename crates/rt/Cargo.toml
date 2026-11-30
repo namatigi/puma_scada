@@ -14,7 +14,9 @@ name = "moviclone-rt"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["opcua"]
+# The OPC UA server ([opcua] in project.toml).
+opcua = ["dep:moviclone-opcua"]
 # Forward historian and data-logger records to SQL Server (tiberius over rustls).
 mssql = ["moviclone-historian/mssql"]
 
@@ -29,6 +31,8 @@ moviclone-historian.workspace = true
 moviclone-alarms.workspace = true
 moviclone-studio.workspace = true
 moviclone-auth.workspace = true
+moviclone-automation.workspace = true
+moviclone-opcua = { workspace = true, optional = true }
 tokio.workspace = true
 axum.workspace = true
 tower = { version = "0.5", features = ["util"] }

@@ -51,6 +51,19 @@ pub struct Series {
     pub points: Vec<Point>,
 }
 
+/// `GET /api/history/stats` per tag.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct TagStats {
+    pub tag: String,
+    pub count: usize,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub avg: Option<f64>,
+    pub last: Option<f64>,
+    pub first_ts: Option<i64>,
+    pub last_ts: Option<i64>,
+}
+
 /// `{"columns":[…],"rows":[[…],…]}`
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Table {
@@ -112,6 +125,39 @@ impl Historian {
 
     pub fn now_ms(&self) -> i64 {
         self.cfg.clock.now_ms()
+    }
+
+    /// Statistics of every recorded sample of `tags` in `[from_ms, to_ms]`
+    /// (bad-quality and non-numeric samples are left out). Tags that are not
+    /// historized, or have no samples, give `count = 0`.
+    pub fn stats(&self, tags: &[String], from_ms: i64, to_ms: i64) -> anyhow::Result<Vec<TagStats>> {
+        tags.iter()
+            .map(|tag| {
+                let mut st = TagStats { tag: tag.clone(), ..TagStats::default() };
+                let (mut sum, mut min, mut max) = (0.0f64, f64::INFINITY, f64::NEG_INFINITY);
+                if let Some(series) = self.store.id(tag).and_then(|id| self.plan.tag_series(id)) {
+                    self.db.scan(series, from_ms, to_ms, |ts, payload| {
+                        let ((value, quality), _) = codec::decode_sample(payload)?;
+                        if let Some(v) = trend_value(&value, quality) {
+                            sum += v;
+                            min = min.min(v);
+                            max = max.max(v);
+                            st.count += 1;
+                            st.first_ts.get_or_insert(ts);
+                            st.last_ts = Some(ts);
+                            st.last = Some(v);
+                        }
+                        Ok(())
+                    })?;
+                }
+                if st.count > 0 {
+                    st.min = Some(min);
+                    st.max = Some(max);
+                    st.avg = Some(sum / st.count as f64);
+                }
+                Ok(st)
+            })
+            .collect()
     }
 
     /// Series for `tags` in `[from_ms, to_ms]`, each downsampled to at most

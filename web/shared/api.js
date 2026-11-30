@@ -4,7 +4,10 @@
 //   bundle(), values(), write(tag, value, mode),
 //   history({tags, from, to, points}), historyTable({source, from, to, limit}),
 //   alarms(), ack(name), ackAll(), shelve(name, minutes), unshelve(name),
-//   journal(limit), diagnostics()
+//   journal(limit), diagnostics(),
+//   recipes(), saveRecipeSet(recipe, set, values), deleteRecipeSet(recipe, set),
+//   applyRecipeSet(recipe, set), captureRecipeSet(recipe, set),
+//   reports(), generateReport(name, tags)
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -74,7 +77,19 @@ export function createHttpApi(base = '', { timeoutMs = 15000, onSignedOut } = {}
     ackAll: () => request('POST', '/api/alarms/ack-all'),
     shelve: (name, minutes = 30) => request('POST', `/api/alarms/${enc(name)}/shelve`, { minutes }),
     unshelve: (name) => request('POST', `/api/alarms/${enc(name)}/unshelve`),
+    comment: (name, text) => request('POST', `/api/alarms/${enc(name)}/comment`, { text }),
+    audit: ({ from, to, user, action, limit = 500 } = {}) => request('GET', `/api/audit?${q({ from, to, user, action, limit })}`),
+    historyStats: ({ tags, from, to }) => request('GET', `/api/history/stats?${q({ tags: tags.join(','), from: from && Math.round(from), to: to && Math.round(to) })}`),
     journal: (limit = 200) => request('GET', `/api/alarms/journal?${q({ limit })}`),
     diagnostics: () => request('GET', '/api/diagnostics'),
+    recipes: () => request('GET', '/api/recipes'),
+    saveRecipeSet: (recipe, set, values) => request('PUT', `/api/recipes/${enc(recipe)}/sets/${enc(set)}`, { values }),
+    deleteRecipeSet: (recipe, set) => request('DELETE', `/api/recipes/${enc(recipe)}/sets/${enc(set)}`),
+    applyRecipeSet: (recipe, set) => request('POST', `/api/recipes/${enc(recipe)}/sets/${enc(set)}/apply`),
+    captureRecipeSet: (recipe, set) => request('POST', `/api/recipes/${enc(recipe)}/capture/${enc(set)}`),
+    reports: () => request('GET', '/api/reports'),
+    generateReport: (name, tags = []) => request('POST', `/api/reports/${enc(name)}/generate`, { tags }),
+    /** URL of a generated report file, for opening in a new tab. */
+    reportUrl: (url) => `${base}${url}`,
   });
 }

@@ -72,6 +72,8 @@ pub fn import(path: &Path) -> Result<Imported> {
             version: child_text(root, "version").unwrap_or("?").to_string(),
             project_id: child_text(root, "projectId").unwrap_or("").to_string(),
         }),
+        opcua: None,
+        email: None,
     };
     if let Some(t) = child_text(root, "projectType") {
         rep.add(Level::Info, file_name(&file), format!("Movicon project type: {t}"));
@@ -104,7 +106,7 @@ pub fn import(path: &Path) -> Result<Imported> {
 
     summarize_other_modules(&dir, &mut rep);
 
-    let project = Project { meta, tags: server.tags, drivers: server.drivers, data: server.data, alarms: Vec::new(), screens };
+    let project = Project { meta, tags: server.tags, drivers: server.drivers, data: server.data, alarms: Vec::new(), screens, ..Project::default() };
     let elements: usize = project.screens.iter().map(|s| s.elements.len()).sum();
     rep.summary = vec![
         ("Source".into(), format!("{} (Movicon.NExT {})", file.display(),

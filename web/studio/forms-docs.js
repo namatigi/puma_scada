@@ -55,13 +55,49 @@ export function createSettingsDoc(root, ctx) {
         ...ms('slow_ms', 'Slow poll (ms)', 'Poll period for tags nobody is looking at.'),
         ...ms('publish_ms', 'Publish (ms)', 'How often clients receive batched value changes.')),
       h('h3', { text: 'Reports' }),
-      h('div', { class: 'st-form' }, ...field('Report layouts', reports, 'One name per line. Layouts themselves are not converted yet.')),
+      h('div', { class: 'st-form' }, ...field('Report names', reports, 'Extra report names commands may use, one per line. Report layouts are edited under Reports in the Project Explorer.')),
+      h('h3', { text: 'OPC UA server' }),
+      h('div', { class: 'st-form' }, ...opcuaFields(m)),
       m.origin ? h('h3', { text: 'Imported from' }) : null,
       m.origin ? h('table', { class: 'st-kv' }, h('tbody', {}, [['Tool', m.origin.tool], ['Version', m.origin.version], ['Project id', m.origin.project_id]].map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v }))))) : null,
     ].filter(Boolean));
     if (!document.getElementById('st-cultures')) {
       document.body.appendChild(h('datalist', { id: 'st-cultures' }, ['en-us', 'en-gb', 'it-it', 'de-de', 'fr-fr', 'es-es', 'pt-br', 'nl-nl'].map((c) => h('option', { value: c }))));
     }
+  }
+
+  /** [opcua]: the runtime's OPC UA server (IEC 62541). */
+  function opcuaFields(m) {
+    const o = m.opcua;
+    const on = o ? o.enabled !== false : false;
+    const set = (label, fn) => edit(label, (x) => {
+      x.opcua ??= { listen: '0.0.0.0:4840' };
+      fn(x.opcua);
+      for (const k of ['anonymous', 'allow_unencrypted', 'trust_all_clients']) if (!x.opcua[k]) delete x.opcua[k];
+      if (x.opcua.enabled !== false) delete x.opcua.enabled;
+    });
+    const check = (value, onChange) => {
+      const el = h('input', { type: 'checkbox' });
+      el.checked = Boolean(value);
+      el.addEventListener('change', () => onChange(el.checked));
+      return el;
+    };
+    const enabled = check(on, (v) => set(v ? 'Enable OPC UA server' : 'Disable OPC UA server', (x) => { x.enabled = v; }));
+    if (!o) return field('Enabled', enabled, 'Clients (other SCADA, MES, historians, UaExpert) browse, read, subscribe to and write the tags. Users are the HMI’s: viewers read, operators also write.');
+    const listen = input(o.listen ?? '0.0.0.0:4840', (v) => {
+      if (!/^.+:\d{1,5}$/.test(v.trim())) { store.log('Listen must be address:port, e.g. 0.0.0.0:4840', 'warn'); render(); return; }
+      set('OPC UA listen address', (x) => { x.listen = v.trim(); });
+    });
+    const host = input(o.host ?? '', (v) => set('OPC UA host name', (x) => { if (v.trim()) x.host = v.trim(); else delete x.host; }), { placeholder: '(this computer’s name)' });
+    const url = `opc.tcp://${o.host || '<computer name>'}:${(o.listen ?? '').split(':').pop() || '4840'}/`;
+    return [
+      ...field('Enabled', enabled, `Endpoint ${url}. Signed and encrypted (Basic256Sha256, Aes128-Sha256-RsaOaep, Aes256-Sha256-RsaPss).`),
+      ...field('Listen', listen, '0.0.0.0:4840 listens on every network card; 127.0.0.1:4840 only on this computer.'),
+      ...field('Host name', host, 'The name clients use in endpoint URLs.'),
+      ...field('Anonymous', check(o.anonymous, (v) => set('OPC UA anonymous', (x) => { x.anonymous = v; })), 'Clients may browse and read without signing in (never write).'),
+      ...field('Unencrypted endpoint', check(o.allow_unencrypted, (v) => set('OPC UA unencrypted endpoint', (x) => { x.allow_unencrypted = v; })), 'Also offer security None (anonymous only; passwords are never accepted on it).'),
+      ...field('Trust all clients', check(o.trust_all_clients, (v) => set('OPC UA trust all clients', (x) => { x.trust_all_clients = v; })), 'Otherwise move a client’s certificate from data/opcua/pki/rejected to pki/trusted to let it connect.'),
+    ];
   }
 
   const off = store.on('changed', ({ part }) => { if (part === 'meta' && !doc.contains(document.activeElement)) render(); });

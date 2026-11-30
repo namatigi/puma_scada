@@ -743,6 +743,30 @@
         "write": "single"
       },
       "legacy_id": "60927c2c-acd6-4b0e-a483-2385c09a5774"
+    },
+    {
+      "name": "FM_01_Batch_Target",
+      "description": "HFO batch target (recipe value; memory tag)",
+      "type": "f64",
+      "access": "read-write"
+    },
+    {
+      "name": "FM_02_Batch_Target",
+      "description": "Gasoil batch target (recipe value; memory tag)",
+      "type": "f64",
+      "access": "read-write"
+    },
+    {
+      "name": "FM_03_Batch_Target",
+      "description": "JET A-1 batch target (recipe value; memory tag)",
+      "type": "f64",
+      "access": "read-write"
+    },
+    {
+      "name": "FM_04_Batch_Target",
+      "description": "Gasoline batch target (recipe value; memory tag)",
+      "type": "f64",
+      "access": "read-write"
     }
   ],
   "drivers": [
@@ -992,9 +1016,9 @@
       "name": "FM01_HighFlow",
       "tag": "FM_01_MassFlow",
       "when": "above",
-      "limit": 113.0,
+      "limit": 69.0,
       "severity": "high",
-      "message": "Gasoline (FM_01) mass flow above 113 mTon/hr",
+      "message": "HFO (FM_01) mass flow above 69 mTon/hr",
       "area": "Manifold",
       "deadband": 2.0,
       "delay_s": 3.0
@@ -1005,7 +1029,7 @@
       "when": "below",
       "limit": 10.0,
       "severity": "medium",
-      "message": "Gasoline (FM_01) mass flow below 10 mTon/hr (loading stopped)",
+      "message": "HFO (FM_01) mass flow below 10 mTon/hr (loading stopped)",
       "area": "Manifold",
       "deadband": 5.0,
       "delay_s": 10.0
@@ -1014,9 +1038,9 @@
       "name": "FM01_DensityHigh",
       "tag": "FM_01_Density",
       "when": "above",
-      "limit": 721.2,
+      "limit": 981.2,
       "severity": "medium",
-      "message": "Gasoline (FM_01) density above 721.2 kg/m³ (off-spec)",
+      "message": "HFO (FM_01) density above 981.2 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1025,9 +1049,9 @@
       "name": "FM01_DensityLow",
       "tag": "FM_01_Density",
       "when": "below",
-      "limit": 718.8,
+      "limit": 978.8,
       "severity": "medium",
-      "message": "Gasoline (FM_01) density below 718.8 kg/m³ (off-spec)",
+      "message": "HFO (FM_01) density below 978.8 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1037,7 +1061,7 @@
       "tag": "FM_01_MassFlow",
       "when": "bad-quality",
       "severity": "critical",
-      "message": "Gasoline (FM_01) flow meter not answering (bad quality)",
+      "message": "HFO (FM_01) flow meter not answering (bad quality)",
       "area": "Manifold",
       "delay_s": 2.0
     },
@@ -1045,9 +1069,9 @@
       "name": "FM01_PressureHigh",
       "tag": "FM_01_External_Pressure",
       "when": "above",
-      "limit": 6.15,
+      "limit": 4.7,
       "severity": "high",
-      "message": "Gasoline (FM_01) external pressure above 6.15 bar",
+      "message": "HFO (FM_01) external pressure above 4.7 bar",
       "area": "Manifold",
       "deadband": 0.2,
       "delay_s": 3.0
@@ -1056,9 +1080,9 @@
       "name": "FM02_HighFlow",
       "tag": "FM_02_MassFlow",
       "when": "above",
-      "limit": 100.0,
+      "limit": 105.5,
       "severity": "high",
-      "message": "JET A-1 (FM_02) mass flow above 100 mTon/hr",
+      "message": "Gasoil (FM_02) mass flow above 105.5 mTon/hr",
       "area": "Manifold",
       "deadband": 2.0,
       "delay_s": 3.0
@@ -1069,7 +1093,7 @@
       "when": "below",
       "limit": 10.0,
       "severity": "medium",
-      "message": "JET A-1 (FM_02) mass flow below 10 mTon/hr (loading stopped)",
+      "message": "Gasoil (FM_02) mass flow below 10 mTon/hr (loading stopped)",
       "area": "Manifold",
       "deadband": 5.0,
       "delay_s": 10.0
@@ -1078,9 +1102,9 @@
       "name": "FM02_DensityHigh",
       "tag": "FM_02_Density",
       "when": "above",
-      "limit": 801.2,
+      "limit": 841.2,
       "severity": "medium",
-      "message": "JET A-1 (FM_02) density above 801.2 kg/m³ (off-spec)",
+      "message": "Gasoil (FM_02) density above 841.2 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1089,9 +1113,9 @@
       "name": "FM02_DensityLow",
       "tag": "FM_02_Density",
       "when": "below",
-      "limit": 798.8,
+      "limit": 838.8,
       "severity": "medium",
-      "message": "JET A-1 (FM_02) density below 798.8 kg/m³ (off-spec)",
+      "message": "Gasoil (FM_02) density below 838.8 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1101,7 +1125,7 @@
       "tag": "FM_02_MassFlow",
       "when": "bad-quality",
       "severity": "critical",
-      "message": "JET A-1 (FM_02) flow meter not answering (bad quality)",
+      "message": "Gasoil (FM_02) flow meter not answering (bad quality)",
       "area": "Manifold",
       "delay_s": 2.0
     },
@@ -1109,9 +1133,9 @@
       "name": "FM02_PressureHigh",
       "tag": "FM_02_External_Pressure",
       "when": "above",
-      "limit": 5.7,
+      "limit": 5.9,
       "severity": "high",
-      "message": "JET A-1 (FM_02) external pressure above 5.7 bar",
+      "message": "Gasoil (FM_02) external pressure above 5.9 bar",
       "area": "Manifold",
       "deadband": 0.2,
       "delay_s": 3.0
@@ -1120,9 +1144,9 @@
       "name": "FM03_HighFlow",
       "tag": "FM_03_MassFlow",
       "when": "above",
-      "limit": 105.5,
+      "limit": 100.0,
       "severity": "high",
-      "message": "Gasoil (FM_03) mass flow above 105.5 mTon/hr",
+      "message": "JET A-1 (FM_03) mass flow above 100 mTon/hr",
       "area": "Manifold",
       "deadband": 2.0,
       "delay_s": 3.0
@@ -1133,7 +1157,7 @@
       "when": "below",
       "limit": 10.0,
       "severity": "medium",
-      "message": "Gasoil (FM_03) mass flow below 10 mTon/hr (loading stopped)",
+      "message": "JET A-1 (FM_03) mass flow below 10 mTon/hr (loading stopped)",
       "area": "Manifold",
       "deadband": 5.0,
       "delay_s": 10.0
@@ -1142,9 +1166,9 @@
       "name": "FM03_DensityHigh",
       "tag": "FM_03_Density",
       "when": "above",
-      "limit": 841.2,
+      "limit": 801.2,
       "severity": "medium",
-      "message": "Gasoil (FM_03) density above 841.2 kg/m³ (off-spec)",
+      "message": "JET A-1 (FM_03) density above 801.2 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1153,9 +1177,9 @@
       "name": "FM03_DensityLow",
       "tag": "FM_03_Density",
       "when": "below",
-      "limit": 838.8,
+      "limit": 798.8,
       "severity": "medium",
-      "message": "Gasoil (FM_03) density below 838.8 kg/m³ (off-spec)",
+      "message": "JET A-1 (FM_03) density below 798.8 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1165,7 +1189,7 @@
       "tag": "FM_03_MassFlow",
       "when": "bad-quality",
       "severity": "critical",
-      "message": "Gasoil (FM_03) flow meter not answering (bad quality)",
+      "message": "JET A-1 (FM_03) flow meter not answering (bad quality)",
       "area": "Manifold",
       "delay_s": 2.0
     },
@@ -1173,9 +1197,9 @@
       "name": "FM03_PressureHigh",
       "tag": "FM_03_External_Pressure",
       "when": "above",
-      "limit": 5.9,
+      "limit": 5.7,
       "severity": "high",
-      "message": "Gasoil (FM_03) external pressure above 5.9 bar",
+      "message": "JET A-1 (FM_03) external pressure above 5.7 bar",
       "area": "Manifold",
       "deadband": 0.2,
       "delay_s": 3.0
@@ -1184,9 +1208,9 @@
       "name": "FM04_HighFlow",
       "tag": "FM_04_MassFlow",
       "when": "above",
-      "limit": 69.0,
+      "limit": 113.0,
       "severity": "high",
-      "message": "HFO (FM_04) mass flow above 69 mTon/hr",
+      "message": "Gasoline (FM_04) mass flow above 113 mTon/hr",
       "area": "Manifold",
       "deadband": 2.0,
       "delay_s": 3.0
@@ -1197,7 +1221,7 @@
       "when": "below",
       "limit": 10.0,
       "severity": "medium",
-      "message": "HFO (FM_04) mass flow below 10 mTon/hr (loading stopped)",
+      "message": "Gasoline (FM_04) mass flow below 10 mTon/hr (loading stopped)",
       "area": "Manifold",
       "deadband": 5.0,
       "delay_s": 10.0
@@ -1206,9 +1230,9 @@
       "name": "FM04_DensityHigh",
       "tag": "FM_04_Density",
       "when": "above",
-      "limit": 981.2,
+      "limit": 721.2,
       "severity": "medium",
-      "message": "HFO (FM_04) density above 981.2 kg/m³ (off-spec)",
+      "message": "Gasoline (FM_04) density above 721.2 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1217,9 +1241,9 @@
       "name": "FM04_DensityLow",
       "tag": "FM_04_Density",
       "when": "below",
-      "limit": 978.8,
+      "limit": 718.8,
       "severity": "medium",
-      "message": "HFO (FM_04) density below 978.8 kg/m³ (off-spec)",
+      "message": "Gasoline (FM_04) density below 718.8 kg/m³ (off-spec)",
       "area": "Manifold",
       "deadband": 0.3,
       "delay_s": 5.0
@@ -1229,7 +1253,7 @@
       "tag": "FM_04_MassFlow",
       "when": "bad-quality",
       "severity": "critical",
-      "message": "HFO (FM_04) flow meter not answering (bad quality)",
+      "message": "Gasoline (FM_04) flow meter not answering (bad quality)",
       "area": "Manifold",
       "delay_s": 2.0
     },
@@ -1237,9 +1261,9 @@
       "name": "FM04_PressureHigh",
       "tag": "FM_04_External_Pressure",
       "when": "above",
-      "limit": 4.7,
+      "limit": 6.15,
       "severity": "high",
-      "message": "HFO (FM_04) external pressure above 4.7 bar",
+      "message": "Gasoline (FM_04) external pressure above 6.15 bar",
       "area": "Manifold",
       "deadband": 0.2,
       "delay_s": 3.0
@@ -2595,6 +2619,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 408.591,
           "y": 466.112,
           "w": 26.449,
@@ -2628,6 +2654,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 605.0,
           "y": 466.112,
           "w": 26.449,
@@ -2661,6 +2689,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 185.0,
           "y": -113.0,
           "w": 26.449,
@@ -2694,6 +2724,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 408.73,
           "y": -107.0,
           "w": 26.449,
@@ -2727,6 +2759,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 660.321,
           "y": -95.0,
           "w": 26.449,
@@ -2760,6 +2794,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_02_MassFlow",
+          "flow_color": "#555555",
           "x": 915.0,
           "y": 6.0,
           "w": 26.449,
@@ -2793,6 +2829,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_01_MassFlow",
+          "flow_color": "#151515",
           "x": 1678.0,
           "y": 2.0,
           "w": 26.449,
@@ -2826,6 +2864,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_02_MassFlow",
+          "flow_color": "#555555",
           "x": 1423.0,
           "y": 2.0,
           "w": 26.449,
@@ -2925,6 +2965,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_03_MassFlow",
+          "flow_color": "#F4F4F4",
           "x": 1170.0,
           "y": -30.0,
           "w": 26.449,
@@ -2958,6 +3000,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_02_MassFlow",
+          "flow_color": "#555555",
           "x": 830.75,
           "y": 640.676,
           "w": 579.474,
@@ -2991,6 +3035,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_03_MassFlow",
+          "flow_color": "#F4F4F4",
           "x": 785.927,
           "y": 533.0,
           "w": 365.173,
@@ -3024,6 +3070,9 @@
           "thickness": 25.0,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
+          "flow_reverse": true,
           "x": 222.0,
           "y": 447.0,
           "w": 490.438,
@@ -3057,7 +3106,8 @@
           "thickness": 25.0,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
-          "tag": "FM_04_START",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": 246.0,
           "y": 577.0,
           "w": 440.573,
@@ -3139,6 +3189,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_04_MassFlow",
+          "flow_color": "#FF4D4D",
           "x": -5.0,
           "y": 605.0,
           "w": 231.085,
@@ -3229,6 +3281,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_03_MassFlow",
+          "flow_color": "#F4F4F4",
           "x": 193.0,
           "y": 566.0,
           "w": 575.224,
@@ -3292,6 +3346,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_02_MassFlow",
+          "flow_color": "#555555",
           "x": 486.726,
           "y": 675.857,
           "w": 325.498,
@@ -3355,6 +3411,8 @@
           "thickness": 26.449,
           "fill": "#EFEFF0",
           "stroke": "#5E5E5E",
+          "tag": "FM_01_MassFlow",
+          "flow_color": "#151515",
           "x": 858.0,
           "y": 810.0,
           "w": 806.224,
@@ -3672,7 +3730,8 @@
         {
           "id": "ContentControl3",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_01_MassFlow",
           "x": 1240.0,
           "y": 765.0,
           "w": 90.0,
@@ -3681,7 +3740,8 @@
         {
           "id": "ContentControl7",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_01_MassFlow",
           "x": 1540.0,
           "y": 765.0,
           "w": 90.0,
@@ -3690,7 +3750,8 @@
         {
           "id": "ContentControl8",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_02_MassFlow",
           "x": 712.438,
           "y": 790.224,
           "w": 90.0,
@@ -3700,7 +3761,8 @@
         {
           "id": "ContentControl9",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_02_MassFlow",
           "x": 562.0,
           "y": 938.0,
           "w": 90.0,
@@ -3710,7 +3772,8 @@
         {
           "id": "ContentControl13",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_03_MassFlow",
           "x": 445.0,
           "y": 751.888,
           "w": 90.0,
@@ -3720,7 +3783,8 @@
         {
           "id": "ContentControl14",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_03_MassFlow",
           "x": 272.0,
           "y": 918.888,
           "w": 90.0,
@@ -3730,7 +3794,8 @@
         {
           "id": "ContentControl28",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_04_MassFlow",
           "x": 10.0,
           "y": 876.888,
           "w": 90.0,
@@ -3740,7 +3805,8 @@
         {
           "id": "ContentControl31",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_04_MassFlow",
           "x": 182.0,
           "y": 665.0,
           "w": 90.0,
@@ -3768,7 +3834,8 @@
         {
           "id": "ContentControl40",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_04_MassFlow",
           "x": 155.931,
           "y": 219.0,
           "w": 90.0,
@@ -3778,7 +3845,8 @@
         {
           "id": "ContentControl41",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_04_MassFlow",
           "x": 380.0,
           "y": 219.0,
           "w": 90.0,
@@ -3788,7 +3856,8 @@
         {
           "id": "ContentControl42",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_04_MassFlow",
           "x": 631.094,
           "y": 219.0,
           "w": 90.0,
@@ -3798,7 +3867,8 @@
         {
           "id": "ContentControl46",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_02_MassFlow",
           "x": 885.0,
           "y": 219.0,
           "w": 90.0,
@@ -3808,7 +3878,8 @@
         {
           "id": "ContentControl47",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_02_MassFlow",
           "x": 1396.0,
           "y": 219.0,
           "w": 90.0,
@@ -3818,7 +3889,8 @@
         {
           "id": "ContentControl48",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_01_MassFlow",
           "x": 1651.0,
           "y": 219.0,
           "w": 90.0,
@@ -3867,7 +3939,8 @@
         {
           "id": "ContentControl49",
           "kind": "symbol",
-          "symbol": "movicon:Symbol952",
+          "symbol": "movicon:Symbol952?open_above=0",
+          "tag": "FM_03_MassFlow",
           "x": 1143.0,
           "y": 219.0,
           "w": 90.0,
@@ -3876,5 +3949,188 @@
         }
       ]
     }
-  ]
+  ],
+  "automation": {
+    "event": [
+      {
+        "name": "FM01_LoadingFinished",
+        "tag": "FM_01_MassFlow",
+        "when": "falls-below",
+        "limit": 1.0,
+        "description": "HFO: the meter stopped loading; write a batch report.",
+        "command": [
+          {
+            "action": "report",
+            "report": "Report1",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "name": "FM02_LoadingFinished",
+        "tag": "FM_02_MassFlow",
+        "when": "falls-below",
+        "limit": 1.0,
+        "description": "Gasoil: the meter stopped loading; write a batch report.",
+        "command": [
+          {
+            "action": "report",
+            "report": "Report2",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "name": "FM03_LoadingFinished",
+        "tag": "FM_03_MassFlow",
+        "when": "falls-below",
+        "limit": 1.0,
+        "description": "JET A-1: the meter stopped loading; write a batch report.",
+        "command": [
+          {
+            "action": "report",
+            "report": "Report3",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "name": "FM04_LoadingFinished",
+        "tag": "FM_04_MassFlow",
+        "when": "falls-below",
+        "limit": 1.0,
+        "description": "Gasoline: the meter stopped loading; write a batch report.",
+        "command": [
+          {
+            "action": "report",
+            "report": "Report4",
+            "tags": []
+          }
+        ]
+      }
+    ],
+    "recipe": [
+      {
+        "name": "Batch targets",
+        "description": "Target quantity per meter for the next batch.",
+        "field": [
+          {
+            "name": "HFO",
+            "tag": "FM_01_Batch_Target",
+            "unit": "mTon"
+          },
+          {
+            "name": "Gasoil",
+            "tag": "FM_02_Batch_Target",
+            "unit": "mTon"
+          },
+          {
+            "name": "JET A-1",
+            "tag": "FM_03_Batch_Target",
+            "unit": "mTon"
+          },
+          {
+            "name": "Gasoline",
+            "tag": "FM_04_Batch_Target",
+            "unit": "mTon"
+          }
+        ]
+      }
+    ],
+    "report": [
+      {
+        "name": "Report1",
+        "title": "HFO meter FM_01",
+        "description": "Totals, current values and the last 24 hours of the HFO loading meter.",
+        "tags": [
+          "FM_01_MassFlow",
+          "FM_01_Mass_Total",
+          "FM_01_Mass_Inv",
+          "FM_01_Density",
+          "FM_01_Temp",
+          "FM_01_Vol",
+          "FM_01_Volume_Rate",
+          "FM_01_External_Pressure"
+        ],
+        "history_hours": 24
+      },
+      {
+        "name": "Report2",
+        "title": "Gasoil meter FM_02",
+        "description": "Totals, current values and the last 24 hours of the Gasoil loading meter.",
+        "tags": [
+          "FM_02_MassFlow",
+          "FM_02_Mass_Total",
+          "FM_02_Mass_Inv",
+          "FM_02_Density",
+          "FM_02_Temp",
+          "FM_02_Vol",
+          "FM_02_Volume_Rate",
+          "FM_02_External_Pressure"
+        ],
+        "history_hours": 24
+      },
+      {
+        "name": "Report3",
+        "title": "JET A-1 meter FM_03",
+        "description": "Totals, current values and the last 24 hours of the JET A-1 loading meter.",
+        "tags": [
+          "FM_03_MassFlow",
+          "FM_03_Mass_Total",
+          "FM_03_Mass_Inv",
+          "FM_03_Density",
+          "FM_03_Temp",
+          "FM_03_Vol",
+          "FM_03_Volume_Rate",
+          "FM_03_External_Pressure"
+        ],
+        "history_hours": 24
+      },
+      {
+        "name": "Report4",
+        "title": "Gasoline meter FM_04",
+        "description": "Totals, current values and the last 24 hours of the Gasoline loading meter.",
+        "tags": [
+          "FM_04_MassFlow",
+          "FM_04_Mass_Total",
+          "FM_04_Mass_Inv",
+          "FM_04_Density",
+          "FM_04_Temp",
+          "FM_04_Vol",
+          "FM_04_Volume_Rate",
+          "FM_04_External_Pressure"
+        ],
+        "history_hours": 24
+      }
+    ],
+    "schedule": [
+      {
+        "name": "DailyMeterReports",
+        "at": "06:00",
+        "description": "A report of every meter at the start of the day shift.",
+        "command": [
+          {
+            "action": "report",
+            "report": "Report1",
+            "tags": []
+          },
+          {
+            "action": "report",
+            "report": "Report2",
+            "tags": []
+          },
+          {
+            "action": "report",
+            "report": "Report3",
+            "tags": []
+          },
+          {
+            "action": "report",
+            "report": "Report4",
+            "tags": []
+          }
+        ]
+      }
+    ]
+  }
 }

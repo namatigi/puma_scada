@@ -11,7 +11,9 @@
 // SVG, positioned in real pixels, so canvas and table text stay sharp at any scale.
 
 import { s, h, uid, linearGradient, cssBackgroundToSvg } from './svg.js';
-import { mayOperate } from './access.js';
+import { mayOperate, mayUse } from './access.js';
+import { applyStyle, styleText, createAnimator, animationTags } from './animate.js';
+import { renderObject, OBJECT_KINDS, objectTags } from './objects.js';
 import { formatValue, formatAge, truthy, toNumber, parseInputValue, formatDateTime, NO_VALUE } from './format.js';
 import { drawSymbol, symbolState, tube, collar } from './symbols.js';
 import { resolveSymbol, EMPTY_SYMBOL_MAP } from './symbolmap.js';
@@ -33,17 +35,23 @@ export function isPopupScreen(screen, main) {
   return smaller && screen.width * screen.height < (main.width * main.height) / 2;
 }
 
+/** The type a tag's values have at runtime: scaled tags hold engineering (decimal) values. */
+export function engType(tagDef) {
+  return tagDef?.scale && !['bool', 'string'].includes(tagDef.type) ? 'f64' : tagDef?.type;
+}
+
 /** Every tag an element reads (for subscriptions and "where used"). */
 export function elementTags(el) {
+  const anim = [...animationTags(el)];
   switch (el.kind) {
     case 'display':
     case 'pipeline':
     case 'symbol':
-      return el.tag ? [el.tag] : [];
+      return el.tag ? [el.tag, ...anim] : anim;
     case 'trend':
-      return el.tags ?? [];
+      return [...(el.tags ?? []), ...anim];
     default:
-      return [];
+      return [...objectTags(el), ...anim];
   }
 }
 
@@ -105,6 +113,8 @@ export function createScreenView(container, screen, opts = {}) {
   const staleMs = opts.staleMs ?? 5 * 60 * 1000;
   const culture = opts.culture ?? project?.meta?.culture ?? 'en-US';
   const onCommand = opts.onCommand ?? defaultCommandHandler;
+  /** "@Id" texts in the chosen language (texts.toml). */
+  const tr = opts.translate ?? ((x) => x);
   const W = Math.max(1, screen.width);
   const H = Math.max(1, screen.height);
   const tagsByName = new Map((project?.tags ?? []).map((t) => [t.name, t]));
@@ -116,6 +126,13 @@ export function createScreenView(container, screen, opts = {}) {
   const updaters = [];
   const widgets = [];
   const cleanups = [];
+  /** Objects that show the alarm list (alarm banners). */
+  const sinks = [];
+  /** Per-second refreshers (clocks). */
+  const timers = [];
+  /** Views of embedded screens. */
+  const nested = [];
+  const depth = opts.depth ?? 0;
 
   // ---------------------------------------------------------------- skeleton
   container.classList.add('mc-screen-host');
@@ -147,7 +164,11 @@ export function createScreenView(container, screen, opts = {}) {
     get scale() { return scale; },
     update,
     setAlarms,
-    tagsInUse: () => screenTags(screen),
+    tagsInUse: () => {
+      const out = screenTags(screen);
+      for (const v of nested) v.tagsInUse().forEach((t) => out.add(t));
+      return out;
+    },
     elementNode: (id) => nodes.get(id) ?? null,
     setOffline: (off) => container.classList.toggle('mc-offline', Boolean(off)),
     resetZoom,
@@ -160,17 +181,56 @@ export function createScreenView(container, screen, opts = {}) {
     try {
       const node = renderElement(el);
       if (node) {
+        applyStyle(node, el);
         nodes.set(el.id, node);
         layer.appendChild(node);
+        if (runtime) animate(el, node);
       }
     } catch (err) {
       console.error(`[moviclone] element ${screen.name}/${el.id} (${el.kind}) failed to render`, err);
     }
   }
 
-  function placeTransform(el) {
-    const rot = el.rotation ? ` rotate(${el.rotation} ${el.w / 2} ${el.h / 2})` : '';
-    return `translate(${el.x} ${el.y})${rot}`;
+  /** extra: animated {dx, dy, angle, scale} on top of the element's own place. */
+  function placeTransform(el, extra = null) {
+    const angle = (el.rotation ?? 0) + (extra?.angle ?? 0);
+    const cx = el.w / 2;
+    const cy = el.h / 2;
+    const rot = angle ? ` rotate(${angle} ${cx} ${cy})` : '';
+    const k = extra?.scale ?? 1;
+    const sc = k !== 1 ? ` translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})` : '';
+    return `translate(${el.x + (extra?.dx ?? 0)} ${el.y + (extra?.dy ?? 0)})${rot}${sc}`;
+  }
+
+  /** Animations, per-object access level and the enable condition. */
+  function animate(el, g) {
+    const anim = createAnimator(el, g, {
+      placeTransform,
+      culture,
+      textNode: () => g.querySelector('.mc-label-text, .mc-btn-text, .mc-shape-text'),
+    });
+    if (anim) {
+      updaters.push((delta) => {
+        for (const t of anim.tags) if (delta.has(t)) { anim.update(values); return; }
+      });
+      anim.update(values);
+    }
+    if (!interactive) return;
+    const what = el.kind === 'display' ? `change ${el.tag ?? el.id}` : `use ${el.text || el.id}`;
+    const guard = (e) => {
+      if (g.classList.contains('mc-disabled')) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      if (el.access && !mayUse(el.access, what)) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+    g.addEventListener('click', guard, true);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') guard(e); }, true);
+    if (el.access) g.dataset.access = el.access;
   }
 
   function baseGroup(el, extraClass = '') {
@@ -191,6 +251,7 @@ export function createScreenView(container, screen, opts = {}) {
       case 'history-table':
       case 'alarm-list': return renderWidget(el);
       default: {
+        if (OBJECT_KINDS.has(el.kind)) return renderMore(el);
         const g = baseGroup(el, 'mc-unknown');
         g.appendChild(s('rect', { width: el.w, height: el.h, fill: 'none', stroke: '#ff4fb8', 'stroke-dasharray': '4 3' }));
         return g;
@@ -201,16 +262,18 @@ export function createScreenView(container, screen, opts = {}) {
   // ---- label
   function renderLabel(el) {
     const g = baseGroup(el);
-    const text = el.text ?? '';
+    const text = tr(el.text ?? '');
     const bold = el.h >= 36;
     let size = Math.max(9, Math.min(el.h * (bold ? 0.5 : 0.47), 28));
     const fit = (el.w - 4) / Math.max(1, estimateTextWidth(text, 1, bold));
     size = Math.max(8, Math.min(size, fit));
     g.appendChild(s('rect', { class: 'mc-hit', width: el.w, height: el.h, fill: 'transparent' }));
-    g.appendChild(s('text', {
+    const t = s('text', {
       class: 'mc-label-text', x: el.w / 2, y: el.h / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central',
       'font-size': size.toFixed(1), 'font-weight': bold ? 700 : 400,
-    }, text));
+    }, text);
+    styleText(t, el, { size, bold, width: el.w });
+    g.appendChild(t);
     return g;
   }
 
@@ -220,8 +283,8 @@ export function createScreenView(container, screen, opts = {}) {
     const writable = Boolean(tagDef && tagDef.access && tagDef.access !== 'read');
     const editable = runtime && interactive && el.editable && writable;
     const g = baseGroup(el, editable ? 'mc-editable' : '');
-    const unit = el.unit ?? '';
-    const valueSize = Math.max(9, Math.min(20, el.h * 0.42));
+    const unit = el.unit ?? tagDef?.unit ?? '';
+    const valueSize = el.style?.font_size ?? Math.max(9, Math.min(20, el.h * 0.42));
     const unitSize = Math.max(8, Math.min(14, el.h * 0.29));
     const unitW = unit ? estimateTextWidth(unit, unitSize) + 8 : 0;
     const title = s('title');
@@ -250,7 +313,7 @@ export function createScreenView(container, screen, opts = {}) {
       lastSample = sample;
       let text;
       if (!sample) text = runtime ? NO_VALUE : (el.format ?? NO_VALUE);
-      else text = formatValue(sample.v, { format: el.format, culture, dataType: tagDef?.type });
+      else text = formatValue(sample.v, { format: el.format, culture, dataType: engType(tagDef) });
       valueText.textContent = text;
       // Shrink long values instead of letting them run into the unit.
       const est = estimateTextWidth(text, valueSize, true);
@@ -312,7 +375,7 @@ export function createScreenView(container, screen, opts = {}) {
     const ok = h('button', { class: 'mc-editor-ok', type: 'button', text: 'Write' });
     const cancel = h('button', { class: 'mc-editor-cancel', type: 'button', text: 'Cancel' });
     const box = h('form', { class: 'mc-editor' },
-      h('div', { class: 'mc-editor-title', text: `${el.tag}${el.unit ? ` [${el.unit}]` : ''}` }), input, err,
+      h('div', { class: 'mc-editor-title', text: `${el.tag}${(el.unit ?? tagDef.unit) ? ` [${el.unit ?? tagDef.unit}]` : ''}` }), input, err,
       h('div', { class: 'mc-editor-actions' }, cancel, ok));
     const place = () => {
       const left = Math.max(4, Math.min(el.x * scale, overlay.clientWidth - 230));
@@ -325,7 +388,7 @@ export function createScreenView(container, screen, opts = {}) {
     box.addEventListener('submit', (e) => {
       e.preventDefault();
       try {
-        parseInputValue(input.value, tagDef.type, culture);
+        parseInputValue(input.value, engType(tagDef), culture);
       } catch (ex) {
         err.textContent = ex.message;
         input.focus();
@@ -351,7 +414,7 @@ export function createScreenView(container, screen, opts = {}) {
     const pill = Boolean(targetScreen && mainScreen && isPopupScreen(targetScreen, mainScreen));
     const g = baseGroup(el, pill ? 'mc-button-tag' : 'mc-button-glossy');
     const r = Math.min(el.h * 0.16, 6);
-    const text = el.text ?? '';
+    const text = tr(el.text ?? '');
     let size = Math.min(el.h * (pill ? 0.42 : 0.4), pill ? 15 : 22);
     const fit = (el.w - 10) / Math.max(1, estimateTextWidth(text, 1, true));
     size = Math.max(8, Math.min(size, fit));
@@ -364,6 +427,7 @@ export function createScreenView(container, screen, opts = {}) {
         'font-size': size.toFixed(1), 'font-weight': 700,
       }, text),
     );
+    styleText(g.querySelector('.mc-btn-text'), el, { size, bold: true, width: el.w });
     if (runtime && interactive) {
       g.setAttribute('tabindex', '0');
       g.setAttribute('role', 'button');
@@ -458,6 +522,29 @@ export function createScreenView(container, screen, opts = {}) {
     return g;
   }
 
+  // ---- shapes, images, gauges, bars, sliders, switches, lists, clocks, banners, embedded screens, charts
+  function renderMore(el) {
+    const out = renderObject(el, {
+      g: (e, cls = '') => baseGroup(e, cls),
+      runtime, interactive, culture, tagsByName, project, depth, view, tr,
+      onCommand: (cmd, c) => onCommand(cmd, c),
+      nestedView: (host, target) => {
+        const v = createScreenView(host, target, { ...opts, mode, interactive: runtime && interactive, zoomable: false, depth: depth + 1, values: values.size ? new Map(values) : undefined });
+        nested.push(v);
+        return v;
+      },
+    });
+    if (!out) return null;
+    if (out.update) updaters.push(out.update);
+    if (out.widget) {
+      overlay.appendChild(out.widget.host);
+      widgets.push(out.widget);
+    }
+    if (out.sink) sinks.push(out.sink);
+    if (out.timer) timers.push(out.timer);
+    return out.node;
+  }
+
   // ---- widgets (trend, history table, alarm list)
   function renderWidget(el) {
     const g = baseGroup(el, 'mc-widget-frame');
@@ -522,7 +609,10 @@ export function createScreenView(container, screen, opts = {}) {
 
   function setAlarms(list) {
     for (const { widget } of widgets) widget.setAlarms?.(list);
+    for (const sink of sinks) sink.setAlarms(list);
   }
+
+  const clockTimer = timers.length ? setInterval(() => timers.forEach((t) => t()), 1000) : null;
 
   const tickTimer = runtime ? setInterval(() => {
     for (const u of updaters) if (typeof u === 'object' && u.tick) u.tick();
@@ -666,6 +756,7 @@ export function createScreenView(container, screen, opts = {}) {
   function destroy() {
     ro.disconnect();
     if (tickTimer) clearInterval(tickTimer);
+    if (clockTimer) clearInterval(clockTimer);
     cleanups.forEach((fn) => fn());
     for (const { widget } of widgets) widget.destroy?.();
     stage.remove();

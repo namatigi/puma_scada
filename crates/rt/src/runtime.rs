@@ -65,6 +65,7 @@ pub async fn start(args: Args) -> anyhow::Result<Runtime> {
         tracing::warn!(web = %args.web.display(), "web folder not found; /hmi/ and /studio/ will answer 404");
     }
 
+    moviclone_auth::audit::install(data_dir.join("audit")).with_context(|| format!("cannot create {}", data_dir.join("audit").display()))?;
     let users = moviclone_auth::users::users_file(&data_dir);
     let auth = moviclone_auth::Auth::open(users, args.hmi_guest).map_err(anyhow::Error::msg).context("users")?;
     let (studio_tx, studio_rx) = watch::channel(0u64);
@@ -82,7 +83,7 @@ pub async fn start(args: Args) -> anyhow::Result<Runtime> {
 
     let core = Core::start(&project, fixed.args.simulate).await?;
     fixed.app.set(gateway(&fixed, &core));
-    let svc = Services::start(&project, core.store.clone(), &fixed.data_dir, fixed.alarm_feed.clone()).await?;
+    let svc = Services::start(&project, core.store.clone(), &fixed.data_dir, fixed.alarm_feed.clone(), &fixed.auth).await?;
     fixed.services.set(svc.routes.clone());
 
     let listener = tokio::net::TcpListener::bind(fixed.args.listen)
@@ -281,7 +282,7 @@ async fn stop_services(fixed: &Fixed, live: &mut Live) {
 
 async fn start_services(fixed: &Fixed, live: &mut Live, project: &Project) {
     let Some(core) = &live.core else { return };
-    match Services::start(project, core.store.clone(), &fixed.data_dir, fixed.alarm_feed.clone()).await {
+    match Services::start(project, core.store.clone(), &fixed.data_dir, fixed.alarm_feed.clone(), &fixed.auth).await {
         Ok(svc) => {
             fixed.services.set(svc.routes.clone());
             live.services = Some(svc);

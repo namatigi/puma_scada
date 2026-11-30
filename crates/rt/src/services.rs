@@ -1,4 +1,5 @@
-//! Historian and alarm engine, started on a core's tag store.
+//! Historian, alarm engine, automation and the OPC UA server, started on a
+//! core's tag store.
 //!
 //! Services are restarted as a unit when the project's alarms, data config,
 //! tags or drivers change (see [`crate::reload`]). Their data lives in the
@@ -23,7 +24,7 @@ use tokio::task::JoinHandle;
 
 /// URL prefixes the services answer; the gateway forwards them to the
 /// current services router.
-pub const PREFIXES: &[&str] = &["/api/history", "/api/alarms"];
+pub const PREFIXES: &[&str] = &["/api/history", "/api/alarms", "/api/recipes", "/api/reports"];
 
 /// How long `stop` waits for each service task. The historian commits its
 /// last batch on the way out, which can take a while on a slow disk.
@@ -49,8 +50,13 @@ pub fn empty_alarm_feed() -> serde_json::Value {
 pub struct Services {
     pub historian: Arc<Historian>,
     pub alarms: Arc<AlarmEngine>,
+    /// Events, schedules, recipes and reports.
+    pub automation: Arc<moviclone_automation::Engine>,
     /// `/api/history…` and `/api/alarms…`.
     pub routes: Router,
+    /// The OPC UA server (`[opcua]` in project.toml), when enabled and started.
+    #[cfg(feature = "opcua")]
+    pub opcua: Option<moviclone_opcua::OpcUaServer>,
     stop: watch::Sender<bool>,
     tasks: Vec<(&'static str, JoinHandle<()>)>,
 }
@@ -63,6 +69,7 @@ impl Services {
         store: Arc<TagStore>,
         data_dir: &Path,
         alarm_feed: watch::Sender<serde_json::Value>,
+        auth: &Arc<moviclone_auth::Auth>,
     ) -> anyhow::Result<Self> {
         let hdir = historian_dir(data_dir);
         let adir = alarms_dir(data_dir);
@@ -70,25 +77,52 @@ impl Services {
         std::fs::create_dir_all(&adir).with_context(|| format!("cannot create {}", adir.display()))?;
 
         let historian = open_historian(project, store.clone(), &hdir).await?;
-        let alarms = AlarmEngine::open(project, store, &adir)
+        let alarms = AlarmEngine::open(project, store.clone(), &adir)
             .with_context(|| format!("cannot open the alarm journal in {}", adir.display()))?;
+        let automation = moviclone_automation::Engine::open(project, store.clone(), Some(historian.clone()), data_dir);
+        #[cfg(feature = "opcua")]
+        let opcua = start_opcua(project, store, auth, data_dir).await;
+        #[cfg(not(feature = "opcua"))]
+        if project.meta.opcua.as_ref().is_some_and(|o| o.enabled) {
+            let _ = (store, auth);
+            tracing::warn!("[opcua] is set but this runtime is built without the OPC UA server (feature opcua)");
+        }
 
         let (stop, stop_rx) = watch::channel(false);
         let mut tasks = vec![
             ("historian", tokio::spawn(historian.clone().run(stop_rx.clone()))),
             ("alarm engine", tokio::spawn(alarms.clone().run(stop_rx.clone()))),
             ("alarm feed", tokio::spawn(forward_feed(alarms.ws_feed(), alarm_feed, stop_rx.clone()))),
+            ("automation", tokio::spawn(automation.clone().run(stop_rx.clone()))),
         ];
+        if let Some(email) = project.meta.email.clone().filter(|e| !e.rules.is_empty()) {
+            tasks.push(("alarm emails", tokio::spawn(moviclone_alarms::notify::run(alarms.clone(), project.clone(), email, stop_rx.clone()))));
+        }
         tasks.extend(start_forwarders(project, &historian, &stop_rx));
 
-        let routes = moviclone_alarms::routes(alarms.clone()).merge(moviclone_historian::routes(historian.clone()));
+        let routes = moviclone_alarms::routes(alarms.clone())
+            .merge(moviclone_historian::routes(historian.clone()))
+            .merge(moviclone_automation::routes(automation.clone()));
         tracing::info!(alarms = project.alarms.len(), data = %data_dir.display(), "historian and alarm engine started");
-        Ok(Self { historian, alarms, routes, stop, tasks })
+        Ok(Self {
+            historian,
+            alarms,
+            automation,
+            routes,
+            #[cfg(feature = "opcua")]
+            opcua,
+            stop,
+            tasks,
+        })
     }
 
     /// Stops every task (the historian writes its last batch, the alarm engine
     /// its final snapshot) and releases the databases.
     pub async fn stop(self) {
+        #[cfg(feature = "opcua")]
+        if let Some(server) = self.opcua {
+            server.stop().await;
+        }
         let _ = self.stop.send(true);
         for (name, task) in self.tasks {
             match tokio::time::timeout(STOP_GRACE, task).await {
@@ -98,6 +132,38 @@ impl Services {
             }
         }
         tracing::debug!("historian and alarm engine stopped");
+    }
+}
+
+pub fn opcua_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("opcua").join("pki")
+}
+
+/// A server that cannot start (port in use, bad address) is logged; the rest
+/// of the runtime runs without it.
+#[cfg(feature = "opcua")]
+async fn start_opcua(
+    project: &Project,
+    store: Arc<TagStore>,
+    auth: &Arc<moviclone_auth::Auth>,
+    data_dir: &Path,
+) -> Option<moviclone_opcua::OpcUaServer> {
+    let settings = project.meta.opcua.as_ref().filter(|o| o.enabled)?;
+    // A restart right after a stop may find the port still closing.
+    let mut attempt = 0;
+    loop {
+        match moviclone_opcua::start(project, settings, store.clone(), auth.clone(), &opcua_dir(data_dir)).await {
+            Ok(s) => return Some(s),
+            Err(e) if attempt < 20 => {
+                tracing::debug!(attempt, "OPC UA server not started yet: {e:#}");
+                attempt += 1;
+                tokio::time::sleep(REOPEN_PAUSE).await;
+            }
+            Err(e) => {
+                tracing::error!("OPC UA server not started: {e:#}");
+                return None;
+            }
+        }
     }
 }
 

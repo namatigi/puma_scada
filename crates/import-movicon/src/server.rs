@@ -225,6 +225,8 @@ fn import_tags(t: &Tables, station_driver: &HashMap<String, String>, drivers: &[
             address,
             historian: r.get("HistorianSettings").map(str::to_string),
             legacy_id: r.get("NodeId").and_then(guid_of),
+            unit: None,
+            scale: None,
         });
         if r.flag("IsRetentive") {
             rep.add(Level::NotImported, src, format!("tag {name:?} is retentive; retained values arrive with the runtime (phase 2)"));

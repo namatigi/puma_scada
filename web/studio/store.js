@@ -3,7 +3,7 @@
 // they edit through `store.edit(part, label, fn)` so every change is undoable,
 // marks the part dirty and notifies the panels.
 //
-// Parts: "screen:<name>", "tags", "alarms", "meta".
+// Parts: "screen:<name>", "tags", "alarms", "automation", "meta".
 
 import { clone } from './model.js';
 
@@ -47,6 +47,8 @@ export function createStore() {
     if (!project) return undefined;
     if (part === 'tags') return project.tags;
     if (part === 'alarms') return project.alarms;
+    if (part === 'automation') return project.automation;
+    if (part === 'texts') return project.texts;
     if (part === 'meta') return project.meta;
     if (part.startsWith('screen:')) return project.screens[screenIndex(part.slice(7))];
     return undefined;
@@ -55,6 +57,8 @@ export function createStore() {
   function setPart(part, value) {
     if (part === 'tags') project.tags = value;
     else if (part === 'alarms') project.alarms = value;
+    else if (part === 'automation') project.automation = value;
+    else if (part === 'texts') project.texts = value;
     else if (part === 'meta') project.meta = value;
     else if (part.startsWith('screen:')) {
       const i = screenIndex(part.slice(7));
@@ -65,7 +69,7 @@ export function createStore() {
   const snapshot = (part) => JSON.stringify(getPart(part) ?? null);
 
   function parts() {
-    const out = ['meta', 'tags', 'alarms'];
+    const out = ['meta', 'tags', 'alarms', 'automation', 'texts'];
     for (const s of project?.screens ?? []) out.push(`screen:${s.name}`);
     return out;
   }
@@ -92,6 +96,9 @@ export function createStore() {
       versions = fileVersions ? new Map(Object.entries(fileVersions)) : null;
       project.tags ??= [];
       project.alarms ??= [];
+      project.automation ??= {};
+      project.texts ??= {};
+      for (const k of ['event', 'recipe', 'report', 'schedule']) project.automation[k] ??= [];
       project.screens ??= [];
       project.drivers ??= [];
       project.data ??= {};

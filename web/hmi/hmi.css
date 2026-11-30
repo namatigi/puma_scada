@@ -187,3 +187,30 @@ button { font-family: inherit; }
 /* Site (depot) name leads in the top bar; the project name follows, dimmer. */
 .hmi-project-sub { margin-left: 8px; color: var(--mc-text-dim); font-weight: 400; font-size: 12px; }
 @media (max-width: 1100px) { .hmi-project-sub { display: none; } }
+
+/* ------------------------------------------------------------------ recipes & reports */
+.hmi-ops-page { display: flex; flex-direction: column; gap: 0; }
+.hmi-ops-panel { display: grid; gap: 14px; }
+.hmi-ops-panel[hidden] { display: none; }
+.hmi-ops-card { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--mc-border); border-radius: 8px; background: var(--mc-panel); }
+.hmi-ops-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.hmi-ops-head h2 { margin: 0; font-size: 17px; }
+.hmi-ops-select, .hmi-ops-input { height: 34px; padding: 0 10px; border: 1px solid var(--mc-border-strong); border-radius: 4px; background: #1c1d20; color: var(--mc-text); font: 14px var(--mc-font); box-sizing: border-box; }
+.hmi-ops-select { min-width: 180px; }
+.hmi-ops-input:focus, .hmi-ops-select:focus { outline: 2px solid var(--mc-accent); outline-offset: -1px; }
+.hmi-ops-value { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+.hmi-ops-input:disabled { opacity: 0.6; }
+.hmi-ops-table td { vertical-align: middle; }
+.hmi-ops-tag { font-family: Consolas, monospace; color: var(--mc-text-dim); }
+.hmi-ops-live { color: var(--mc-text-dim); }
+.hmi-ops-ro td:first-child::after { content: ' (read-only)'; color: var(--mc-text-faint); font-size: 12px; }
+.hmi-ops-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hmi-ops-actions .mc-btn { min-height: 36px; }
+.hmi-ops-gap { flex: 1; }
+.hmi-ops-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.hmi-ops-sub { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--mc-text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+.hmi-ops-files { display: flex; flex-direction: column; max-height: 420px; border: 1px solid var(--mc-border); border-radius: 8px; overflow: hidden; background: var(--mc-panel); }
+.hmi-ops-files a { color: var(--mc-accent); }
+.hmi-ops-card > p { margin: 0; }
+.hmi-lang { height: 30px; margin-right: 6px; padding: 0 6px; border: 1px solid var(--mc-border-strong); border-radius: 4px; background: #1c1d20; color: var(--mc-text); font: 13px var(--mc-font); }
+.hmi-note { white-space: normal; color: var(--mc-text-dim); }

@@ -16,6 +16,8 @@ fn tag(name: &str, ty: DataType, station: &str, area: ModbusArea, register: u16)
         })),
         historian: None,
         legacy_id: None,
+        unit: None,
+        scale: None,
     }
 }
 
@@ -61,8 +63,12 @@ fn base() -> Project {
                 h: 30.0,
                 rotation: 0.0,
                 on_click: vec![],
+                access: None,
+                style: Default::default(),
+                animation: Default::default(),
             }],
         }],
+        ..Project::default()
     }
 }
 
@@ -171,6 +177,9 @@ fn project_round_trips_through_files() {
         h: 121.0,
         rotation: 90.0,
         on_click: vec![Command::WriteTag { tag: "Flow".into(), value: "1".into(), mode: WriteMode::Pulse }],
+        access: None,
+        style: Default::default(),
+        animation: Default::default(),
     });
     save_project(&dir, &p).unwrap();
     let (back, _) = load_project(&dir).unwrap();
@@ -244,6 +253,9 @@ fn pipe(tag: Option<&str>, flow_color: Option<&str>, flow_min: Option<f64>) -> E
         h: 26.0,
         rotation: 0.0,
         on_click: vec![],
+        access: None,
+        style: Default::default(),
+        animation: Default::default(),
     }
 }
 
@@ -258,4 +270,109 @@ fn pipeline_flow_settings_are_checked() {
     assert!(with(pipe(None, Some("#FF4D4D"), None)).contains(&"W038"), "colour without a tag never animates");
     assert!(with(pipe(Some("Missing"), None, None)).contains(&"E034"));
     assert!(with(pipe(Some("Flow"), None, Some(f64::NAN))).contains(&"E038"));
+}
+
+#[test]
+fn automation_is_checked() {
+    use moviclone_model::{Event, EventWhen, Recipe, RecipeField, ReportLayout, Schedule};
+    let mut p = base();
+    p.automation.events.push(Event {
+        name: "E".into(), tag: "Nope".into(), when: EventWhen::RisesAbove, limit: None, enabled: true, description: None,
+        commands: vec![Command::OpenScreen { screen: "Main".into() }],
+    });
+    p.automation.events.push(Event {
+        name: "E".into(), tag: "Flow".into(), when: EventWhen::BecomesTrue, limit: None, enabled: true, description: None, commands: vec![],
+    });
+    p.automation.recipes.push(Recipe { name: "R".into(), description: None, fields: vec![RecipeField { name: "x".into(), tag: "Gone".into(), unit: None }] });
+    p.automation.reports.push(ReportLayout { name: "Shift".into(), title: None, description: None, tags: vec!["Missing".into()], history_hours: None });
+    p.automation.schedules.push(Schedule { name: "S".into(), at: "25:00".into(), days: vec![], enabled: true, description: None,
+        commands: vec![Command::Report { report: "Shift".into(), tags: vec![], output_dir: None }] });
+    let c = codes(&p);
+    for code in ["E070", "E071", "E072", "E073", "W074", "E076", "E078", "E079", "W080"] {
+        assert!(c.contains(&code), "missing {code} in {c:?}");
+    }
+    assert!(!c.contains(&"E043"), "a report in automation.toml is a known report");
+}
+
+#[test]
+fn opcua_settings_are_checked() {
+    use moviclone_model::OpcUaSettings;
+    let mut p = base();
+    p.meta.opcua = Some(OpcUaSettings::default());
+    assert!(!codes(&p).iter().any(|c| c.starts_with("E09") || c.starts_with("W09")), "the defaults are fine");
+    p.meta.opcua = Some(OpcUaSettings { listen: "4840".into(), anonymous: true, allow_unencrypted: true, trust_all_clients: true, ..Default::default() });
+    let c = codes(&p);
+    for code in ["E090", "W091", "W092"] {
+        assert!(c.contains(&code), "{code} in {c:?}");
+    }
+}
+
+#[test]
+fn animations_are_checked() {
+    use moviclone_model::animation::{Bar, ColorStep, ColorSteps, Span};
+    let mut p = base();
+    let e = &mut p.screens[0].elements[0];
+    e.animation.visible = Some("Flow > 1 and Density < 900".into());
+    e.animation.blink = Some("Flow >".into());
+    e.animation.enable = Some("Ghost".into());
+    e.animation.colors = Some(ColorSteps { value: "Flow".into(), target: Default::default(), steps: vec![ColorStep { at: 5.0, color: "red".into() }, ColorStep { at: 1.0, color: "blue".into() }] });
+    e.animation.bar = Some(Bar { value: "Flow".into(), min: 10.0, max: 10.0, direction: Default::default(), color: None });
+    e.animation.opacity = Some(Span { value: "Flow".into(), min: 0.0, max: 1.0, from: 0.0, to: 2.0 });
+    e.style.font_size = Some(0.0);
+    let c = codes(&p);
+    for code in ["E100", "E101", "E102", "E103", "E105"] {
+        assert!(c.contains(&code), "{code} in {c:?}");
+    }
+    assert_eq!(c.iter().filter(|x| **x == "E103").count(), 2, "{c:?}");
+    // Round trip through TOML.
+    let text = toml::to_string(&p.screens[0]).unwrap();
+    assert!(text.contains("[element.animation]") && text.contains("[element.style]"), "{text}");
+    let back: moviclone_model::Screen = toml::from_str(&text).unwrap();
+    assert_eq!(back, p.screens[0]);
+}
+
+#[test]
+fn new_objects_are_checked_and_round_trip() {
+    use moviclone_model::{animation::ColorStep, ComboOption, ImageFit, ShapeKind};
+    let mut p = base();
+    let el = |id: &str, kind: ElementKind| Element {
+        id: id.into(), kind, x: 0.0, y: 0.0, w: 100.0, h: 100.0, rotation: 0.0, on_click: vec![],
+        access: None, style: Default::default(), animation: Default::default(),
+    };
+    let s = &mut p.screens[0].elements;
+    s.push(el("g", ElementKind::Gauge { tag: Some("Flow".into()), min: 0.0, max: 120.0, unit: Some("t/h".into()), format: None,
+        bands: vec![ColorStep { at: 0.0, color: "green".into() }, ColorStep { at: 100.0, color: "red".into() }] }));
+    s.push(el("b", ElementKind::BarGraph { tag: Some("Ghost".into()), min: 5.0, max: 5.0, unit: None, format: None, direction: Default::default(), bands: vec![] }));
+    s.push(el("sl", ElementKind::Slider { tag: Some("Flow".into()), min: 0.0, max: 10.0, step: Some(0.0), vertical: false }));
+    s.push(el("sw", ElementKind::Switch { tag: None, on_text: Some("On".into()), off_text: None }));
+    s.push(el("c", ElementKind::ComboBox { tag: Some("Flow".into()), options: vec![ComboOption { value: "1".into(), text: Some("One".into()) }] }));
+    s.push(el("ch", ElementKind::Chart { tags: vec!["Flow".into(), "Nope".into()], min: 0.0, max: 100.0, unit: None }));
+    s.push(el("e", ElementKind::EmbeddedScreen { screen: "Main".into() }));
+    s.push(el("i", ElementKind::Image { src: " ".into(), fit: ImageFit::Cover }));
+    s.push(el("l", ElementKind::Shape { shape: ShapeKind::Line, points: vec![[0.0, 0.0]], radius: 0.0, text: None }));
+    s.push(el("r", ElementKind::Shape { shape: ShapeKind::Rectangle, points: vec![], radius: 4.0, text: Some("Tank".into()) }));
+    s.push(el("k", ElementKind::Clock { format: Some("HH:mm".into()), analog: true }));
+    s.push(el("ab", ElementKind::AlarmBanner { area: None }));
+    let d = check(&p, &SourceMap::default());
+    let has = |code: &str, id: &str| d.iter().any(|x| x.code == code && x.item.contains(&format!("\"{id}\"")));
+    assert!(has("E034", "b") && has("E107", "b"), "{d:#?}");
+    assert!(has("E107", "sl") && has("W106", "sl"), "step 0 and read-only tag");
+    assert!(has("W106", "sw"), "no tag");
+    assert!(has("E034", "ch") && has("E108", "e") && has("E109", "i") && has("E109", "l"), "{d:#?}");
+    assert!(!d.iter().any(|x| x.item.contains("\"g\"") || x.item.contains("\"r\"") || x.item.contains("\"k\"") || x.item.contains("\"ab\"")), "{d:#?}");
+    let text = toml::to_string(&p.screens[0]).unwrap();
+    assert!(text.contains("kind = \"bar-graph\"") && text.contains("[[element.option]]") && text.contains("kind = \"embedded-screen\""), "{text}");
+    let back: moviclone_model::Screen = toml::from_str(&text).unwrap();
+    assert_eq!(back, p.screens[0]);
+}
+
+#[test]
+fn texts_are_checked() {
+    let mut p = base();
+    p.texts = toml::from_str("languages = [\"en\", \"sw\"]\ndefault = \"fr\"\n[text.Start]\nen = \"Start\"\nde = \"Start\"\n").unwrap();
+    p.screens[0].elements[0].kind = ElementKind::Label { text: "@Missing".into() };
+    let c = codes(&p);
+    for code in ["E122", "W121", "W120"] {
+        assert!(c.contains(&code), "{code} in {c:?}");
+    }
 }

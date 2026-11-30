@@ -13,6 +13,8 @@
 //! | `DELETE /api/studio/screens/{name}` | removes the file it was loaded from |
 //! | `PUT /api/studio/tags` body `[Tag…]` | `tags.toml` |
 //! | `PUT /api/studio/alarms` body `[Alarm…]` | `alarms.toml` (removed when empty) |
+//! | `PUT /api/studio/automation` body Automation | `automation.toml` (removed when empty) |
+//! | `PUT /api/studio/texts` body Texts | `texts.toml` (removed when empty) |
 //! | `PUT /api/studio/meta` body ProjectMeta | `project.toml` |
 //!
 //! Every route needs a signed-in user (`moviclone_auth`; sign-in and user
@@ -53,7 +55,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use moviclone_model::{Alarm, ProjectMeta, Screen, Tag};
+use moviclone_model::{Alarm, Automation, ProjectMeta, Screen, Tag, Texts};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -95,6 +97,8 @@ pub fn routes(project_dir: PathBuf, auth: Arc<Auth>, reload_tx: watch::Sender<u6
         .route("/api/studio/screens/:name", put(put_screen).delete(delete_screen))
         .route("/api/studio/tags", put(put_tags))
         .route("/api/studio/alarms", put(put_alarms))
+        .route("/api/studio/automation", put(put_automation))
+        .route("/api/studio/texts", put(put_texts))
         .route("/api/studio/meta", put(put_meta))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
@@ -188,6 +192,7 @@ where
     state.reload.send_modify(|n| *n = n.wrapping_add(1));
     let errors = snap.diagnostics.iter().filter(|d| d.severity == "error").count();
     tracing::info!(user = %who.name, file = %file, what, errors, diagnostics = snap.diagnostics.len(), "studio saved");
+    moviclone_auth::audit::record(Some(&who.name), "studio-save", &file, (errors > 0).then(|| format!("{errors} error(s)")), "studio", true);
     Ok(Json(json!({ "ok": true, "file": file, "version": version, "diagnostics": snap.diagnostics })))
 }
 
@@ -285,6 +290,32 @@ async fn put_alarms(
     let alarms: Vec<Alarm> = parse_body(&body, "alarm list")?;
     save(state, me, "alarms", expected_version(&headers), |root| Ok(files::alarms_file(root)), move |root, _| {
         files::write_alarms(root, alarms).map_err(ApiError::Internal)
+    })
+    .await
+}
+
+async fn put_automation(
+    State(state): State<AppState>,
+    me: Signed,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let a: Automation = parse_body(&body, "automation (events, recipes, reports, schedules)")?;
+    save(state, me, "automation", expected_version(&headers), |root| Ok(files::automation_file(root)), move |root, _| {
+        files::write_automation(root, &a).map_err(ApiError::Internal)
+    })
+    .await
+}
+
+async fn put_texts(
+    State(state): State<AppState>,
+    me: Signed,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let t: Texts = parse_body(&body, "texts")?;
+    save(state, me, "texts", expected_version(&headers), |root| Ok(files::texts_file(root)), move |root, _| {
+        files::write_texts(root, &t).map_err(ApiError::Internal)
     })
     .await
 }

@@ -18,9 +18,12 @@ import { createDocuments } from './docs.js';
 import { createScreenEditor } from './screen-editor.js';
 import { createPropertiesPanel } from './props.js';
 import { screenTarget, animationOf } from './screen-props.js';
+import { animationExpressions } from './model.js';
 import { createToolbox, createSymbolLibrary, createTagBrowser, createRuntimeStatus } from './side-panels.js';
 import { createTagsDoc } from './tags-doc.js';
 import { createAlarmsDoc } from './alarms-doc.js';
+import { createAutomationDoc } from './automation-doc.js';
+import { createTextsDoc } from './texts-doc.js';
 import { createSettingsDoc, createDriverDoc, createDataDoc, createXrefDoc } from './forms-docs.js';
 import { createBottomDock } from './bottom.js';
 import { createLive } from './live.js';
@@ -275,6 +278,7 @@ const DOC_TITLES = {
   tags: ['Tags List', 'tags'], alarms: ['Alarms', 'alarm'], settings: ['Project Settings', 'settings'],
   data: ['Historians & Data Loggers', 'historian'], xref: ['Cross Reference', 'xref'],
   users: ['Users', 'users'],
+  texts: ['Texts', 'texts'],
 };
 
 function openDoc(docId) {
@@ -311,13 +315,19 @@ function openDoc(docId) {
     const name = docId.slice(7);
     return docs.open(docId, { title: name, icon: 'driver', tooltip: `drivers/${name}.toml`, create: (holder) => createDriverDoc(holder, ctx, name) });
   }
+  if (docId === 'automation' || docId.startsWith('automation:')) {
+    const tab = docId.split(':')[1] ?? 'events';
+    const d = docs.open('automation', { title: 'Automation', icon: 'events', tooltip: 'automation.toml: events, recipes, reports, schedulers', create: (holder) => createAutomationDoc(holder, ctx, { tab }) });
+    if (d?.tab() !== tab && docId.includes(':')) d.showTab(tab);
+    return d;
+  }
   const [title, ic] = DOC_TITLES[docId] ?? [];
   if (!title) return null;
   if (docId === 'users') {
     if (!isAdmin()) { toast('Only administrators manage users', { kind: 'warn' }); return null; }
     return docs.open(docId, { title, icon: ic, create: (holder) => createUsersDoc(holder, { api, me: () => me }) });
   }
-  const factory = { tags: createTagsDoc, alarms: createAlarmsDoc, settings: createSettingsDoc, data: createDataDoc, xref: createXrefDoc }[docId];
+  const factory = { tags: createTagsDoc, alarms: createAlarmsDoc, settings: createSettingsDoc, data: createDataDoc, xref: createXrefDoc, texts: createTextsDoc }[docId];
   return docs.open(docId, { title, icon: ic, create: (holder) => factory(holder, ctx) });
 }
 
@@ -343,6 +353,8 @@ function reveal(u) {
     ed?.select([u.id], { scroll: true });
   } else if (u.kind === 'alarm') {
     openDoc('alarms')?.revealAlarm(u.id);
+  } else if (u.kind === 'automation') {
+    openDoc('automation')?.reveal(u.type, u.id);
   } else if (u.kind === 'logger') {
     openDoc('data');
   } else if (u.kind === 'tag') {
@@ -369,6 +381,11 @@ function goToProblem(d) {
   } else if (file === 'alarms.toml') {
     const doc = openDoc('alarms');
     if (type === 'alarm') doc?.revealAlarm(name);
+  } else if (file === 'automation.toml') {
+    const doc = openDoc('automation');
+    doc?.reveal(type, name);
+  } else if (file === 'texts.toml') {
+    openDoc('texts')?.reveal(name);
   } else if (file === 'project.toml') openDoc('settings');
   else if (file === 'data.toml') openDoc('data');
   else if (file.startsWith('drivers/')) openDoc(`driver:${file.replace(/^drivers\//, '').replace(/\.toml$/, '')}`);
@@ -400,6 +417,11 @@ function updateContext() {
     props.show(sel.length === 1 ? alarmTarget(sel[0]) : null);
     bottom.setSource(sel.length ? tomlArrayOfTables('alarm', sel) : '# Select alarms to see their alarms.toml entries.');
     bottom.setAnimations([]);
+  } else if (a?.kind === 'automation') {
+    const sel = a.selectedItems();
+    props.show(null);
+    bottom.setSource(sel.length ? tomlArrayOfTables(a.selectedKind(), sel) : `# Select ${a.tab()} to see their automation.toml entries.`);
+    bottom.setAnimations([]);
   } else if (a?.kind === 'settings') {
     props.show(null);
     bottom.setSource(tomlTableBody(store.project.meta));
@@ -424,6 +446,7 @@ function updateAnimations() {
   const list = [];
   for (const el of a.selectedElements()) {
     const refs = elementRefs(el);
+    for (const [name, src] of animationExpressions(el)) list.push({ icon: 'animation', object: el.id, text: `${name}: ${src}` });
     if (!refs.length) { list.push({ icon: KIND_INFO[el.kind]?.icon, object: el.id, text: animationOf(el) }); continue; }
     for (const r of refs) {
       const v = live?.values.get(r.tag);
@@ -524,6 +547,8 @@ function sendPart(part, value, version) {
   if (part.startsWith('screen:')) return value ? api.saveScreen(value, version) : api.deleteScreen(part.slice(7), version);
   if (part === 'tags') return api.saveTags(value, version);
   if (part === 'alarms') return api.saveAlarms(value, version);
+  if (part === 'automation') return api.saveAutomation(value, version);
+  if (part === 'texts') return api.saveTexts(value, version);
   if (part === 'meta') return api.saveMeta(value, version);
   return null;
 }
@@ -542,7 +567,7 @@ async function savePart(part) {
     res = await sendPart(part, value, store.version(part));
   } catch (err) {
     if (!(err instanceof StudioApiError && err.status === 409 && err.body?.conflict)) throw err;
-    const what = part.startsWith('screen:') ? `Screen ${part.slice(7)}` : part === 'meta' ? 'Project settings' : part === 'tags' ? 'The tag list' : 'The alarm list';
+    const what = part.startsWith('screen:') ? `Screen ${part.slice(7)}` : part === 'meta' ? 'Project settings' : part === 'tags' ? 'The tag list' : part === 'automation' ? 'Automation (events, recipes, reports, schedules)' : 'The alarm list';
     store.log(`${what} changed on disk after you opened it`, 'warn');
     const overwrite = await confirmDialog({
       title: 'Changed on disk',
@@ -604,7 +629,7 @@ async function saveParts(parts) {
   const renames = caseRenames(parts);
   const inRename = new Set(renames.flat());
   const rename = (p) => renames.find(([, to]) => to === p);
-  const rank = (p) => (p === 'tags' ? 0 : p === 'alarms' ? 1 : p.startsWith('screen:') ? (store.getPart(p) ? 2 : 3) : 4);
+  const rank = (p) => (p === 'tags' ? 0 : p === 'alarms' || p === 'automation' || p === 'texts' ? 1 : p.startsWith('screen:') ? (store.getPart(p) ? 2 : 3) : 4);
   // The deleted half of a case-only rename is handled together with its saved half.
   const ordered = parts.filter((p) => !inRename.has(p) || rename(p)).sort((a, b) => rank(a) - rank(b));
   saving = true;
@@ -875,6 +900,10 @@ function registerCommands() {
 
   c({ id: 'project.tags', group: 'Project', label: 'Tags List', icon: 'tags', run: () => openDoc('tags') });
   c({ id: 'project.alarms', group: 'Project', label: 'Alarms', icon: 'alarm', run: () => openDoc('alarms') });
+  c({ id: 'project.events', group: 'Project', label: 'Events', icon: 'events', run: () => openDoc('automation:events') });
+  c({ id: 'project.recipes', group: 'Project', label: 'Recipes', icon: 'recipes', run: () => openDoc('automation:recipes') });
+  c({ id: 'project.reports', group: 'Project', label: 'Reports', icon: 'report', run: () => openDoc('automation:reports') });
+  c({ id: 'project.schedulers', group: 'Project', label: 'Schedulers', icon: 'scheduler', run: () => openDoc('automation:schedules') });
   c({ id: 'project.settings', group: 'Project', label: 'Project Settings', icon: 'settings', run: () => openDoc('settings') });
   c({ id: 'project.data', group: 'Project', label: 'Historians & Data Loggers', icon: 'historian', run: () => openDoc('data') });
   c({ id: 'project.xref', group: 'Project', label: 'Cross Reference', icon: 'xref', run: () => openDoc('xref') });

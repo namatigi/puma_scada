@@ -69,6 +69,8 @@ pub enum EventKind {
     Acked,
     Shelved,
     Unshelved,
+    /// An operator's note on the alarm (no state change).
+    Commented,
 }
 
 /// `AlarmEvent` JSON from docs/PROTOCOL.md.
@@ -79,6 +81,9 @@ pub struct AlarmEvent {
     pub event: EventKind,
     pub value: Value,
     pub user: Option<String>,
+    /// Operator's note (`commented` events, or given with an acknowledgement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// What survives a restart (see `persist`).

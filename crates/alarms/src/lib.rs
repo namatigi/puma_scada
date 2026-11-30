@@ -48,6 +48,7 @@
 
 mod clock;
 mod condition;
+pub mod notify;
 mod engine;
 mod persist;
 mod routes;

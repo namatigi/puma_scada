@@ -70,5 +70,5 @@ pub mod mssql;
 pub use clock::Clock;
 pub use downsample::Point;
 pub use forward::{BoxFuture, ForwardData, ForwardEntry, ForwardOptions, Forwarder, LoggedCell, MemoryForwarder};
-pub use historian::{Historian, HistorianConfig, QueryError, Series, SourceKind, Table, DB_FILE};
+pub use historian::{Historian, HistorianConfig, QueryError, Series, SourceKind, Table, TagStats, DB_FILE};
 pub use routes::routes;

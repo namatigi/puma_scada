@@ -8,6 +8,7 @@
 // hover cards with live values, and Test mode (F9), where the screen runs
 // against the live runtime and clicks operate it.
 
+import { translator, defaultLanguage } from '../shared/texts.js';
 import { createScreenView } from '../shared/renderer.js';
 import { s } from '../shared/svg.js';
 import { formatValue, formatAge, parseInputValue } from '../shared/format.js';
@@ -20,6 +21,9 @@ import {
   pipeFromPoints, absolutePoints, constrain45, nearestSegment,
 } from './geometry.js';
 import { newElement, nextId, prefixFor, clone, KIND_INFO, elementRefs } from './model.js';
+
+/** Kinds that take a tag (or, for trends and charts, more tags) by drag-and-drop or the context menu. */
+const TAG_KINDS = ['display', 'pipeline', 'symbol', 'trend', 'gauge', 'bar-graph', 'chart', 'slider', 'switch', 'combo-box'];
 
 export const ZOOM_STEPS = [0.1, 0.125, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 export const DRAG_ELEMENT = 'application/x-moviclone-element';
@@ -79,7 +83,16 @@ export function createScreenEditor(root, ctx) {
   const zoomSel = h('select', { title: 'Zoom', 'aria-label': 'Zoom' },
     h('option', { value: 'fit', text: 'Fit' }), ...ZOOM_STEPS.map((z) => h('option', { value: String(z), text: `${Math.round(z * 100)}%` })));
   zoomSel.addEventListener('change', () => (zoomSel.value === 'fit' ? zoomFit() : setZoom(Number(zoomSel.value))));
-  const langSel = h('select', { title: 'Language (texts are not translated yet)', disabled: true }, h('option', { text: 'Default' }));
+  const langSel = h('select', { title: 'Preview "@Id" texts in this language (Texts in the Project Explorer)' });
+  let previewLang = '';
+  const fillLangs = () => {
+    const langs = store.project.texts?.languages ?? [];
+    langSel.replaceChildren(h('option', { value: '', text: 'Default' }), ...langs.map((l) => h('option', { value: l, text: l })));
+    langSel.value = langs.includes(previewLang) ? previewLang : '';
+    langSel.disabled = !langs.length;
+  };
+  fillLangs();
+  langSel.addEventListener('change', () => { previewLang = langSel.value; render(); });
   const tabObjects = h('button', { class: 'st-subtab', type: 'button', text: 'Objects' });
   const tabTags = h('button', { class: 'st-subtab', type: 'button', text: 'Tags Explorer' });
   tabObjects.addEventListener('click', () => toggleDrawer('objects'));
@@ -104,9 +117,11 @@ export function createScreenEditor(root, ctx) {
     const shown = preview ? withPreview(scr) : scr;
     view?.destroy();
     host.replaceChildren();
+    const texts = store.project.texts;
+    const translate = translator(texts, previewLang || defaultLanguage(texts));
     view = createScreenView(host, shown, testing
-      ? { project: store.project, symbolMap, mode: 'runtime', widgets: 'live', api: ctx.httpApi, values, onCommand: testCommand }
-      : { project: store.project, symbolMap, mode: 'design', widgets: 'placeholder', values });
+      ? { project: store.project, symbolMap, mode: 'runtime', widgets: 'live', api: ctx.httpApi, values, onCommand: testCommand, translate }
+      : { project: store.project, symbolMap, mode: 'design', widgets: 'placeholder', values, translate });
     sizeFrame();
     drawOverlay();
   }
@@ -260,7 +275,7 @@ export function createScreenEditor(root, ctx) {
   }
 
   function resizeElementTo(el, w, h) {
-    if (el.kind === 'pipeline' && Array.isArray(el.points)) el.points = scalePoints(el.points, el.w, el.h, w, h);
+    if ((el.kind === 'pipeline' || el.kind === 'shape') && Array.isArray(el.points)) el.points = scalePoints(el.points, el.w, el.h, w, h);
     el.w = tidy(w);
     el.h = tidy(h);
   }
@@ -701,10 +716,14 @@ export function createScreenEditor(root, ctx) {
     input.value = el.text ?? '';
     Object.assign(input.style, {
       left: `${b.x * zoom}px`, top: `${b.y * zoom}px`,
-      width: `${Math.max(80, b.w * zoom)}px`, height: `${Math.max(28, b.h * zoom)}px`,
-      fontSize: `${Math.max(11, Math.min(28, 15 * zoom))}px`,
+      width: `${Math.max(180, b.w * zoom)}px`, minHeight: `${Math.max(30, b.h * zoom)}px`,
+      fontSize: `${Math.max(12, Math.min(28, 15 * zoom))}px`,
     });
     frame.appendChild(input);
+    // Grow with the text (labels may have several lines).
+    const fit = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight + 2}px`; };
+    input.addEventListener('input', fit);
+    requestAnimationFrame(fit);
     editingText = { id: el.id, input, before: input.value };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -740,7 +759,7 @@ export function createScreenEditor(root, ctx) {
     const anchor = h('div', { style: { position: 'fixed', left: `${clientX}px`, top: `${clientY}px`, width: '1px', height: '1px' } });
     document.body.appendChild(anchor);
     try {
-      const trend = el.kind === 'trend';
+      const trend = el.kind === 'trend' || el.kind === 'chart';
       const picked = await pickTag(anchor, store.project.tags, { current: trend ? '' : (el.tag ?? ''), allowNone: !trend });
       if (picked === null) return;
       store.edit(part(), trend ? `Add pen ${picked} to ${el.id}` : picked ? `Bind ${picked} to ${el.id}` : `Unbind ${el.id}`, (scr) => {
@@ -946,7 +965,7 @@ export function createScreenEditor(root, ctx) {
     }
     const next = { x: tidy(r.x), y: tidy(r.y), w: tidy(Math.max(1, r.w)), h: tidy(Math.max(1, r.h)) };
     preview = { [o.id]: next };
-    if (o.kind === 'pipeline') preview[o.id].points = scalePoints(o.points ?? [], o.w, o.h, next.w, next.h);
+    if (o.kind === 'pipeline' || (o.kind === 'shape' && o.points)) preview[o.id].points = scalePoints(o.points ?? [], o.w, o.h, next.w, next.h);
     g.changed = true;
     previewRender();
     showTip(e, `W ${next.w}  H ${next.h}`);
@@ -1029,12 +1048,12 @@ export function createScreenEditor(root, ctx) {
     const c = ctx.commands;
     const item = (cid, label) => ({ label: label ?? c.get(cid)?.label, icon: c.get(cid)?.icon, kbd: c.kbd(cid), disabled: !c.enabled(cid), run: () => c.run(cid) });
     const here = [];
-    if (el && ['display', 'pipeline', 'symbol', 'trend'].includes(el.kind)) {
-      here.push({ label: el.kind === 'trend' ? 'Add a Pen…' : el.tag ? `Change Tag (${el.tag})…` : 'Bind a Tag…', icon: 'tag', run: () => bindTagAt(el, e.clientX, e.clientY) });
+    if (el && TAG_KINDS.includes(el.kind)) {
+      here.push({ label: el.kind === 'trend' || el.kind === 'chart' ? 'Add a Pen…' : el.tag ? `Change Tag (${el.tag})…` : 'Bind a Tag…', icon: 'tag', run: () => bindTagAt(el, e.clientX, e.clientY) });
     }
     const refs = el ? [...new Set(elementRefs(el).map((x) => x.tag))] : [];
     if (refs.length) here.push({ label: `Where Is ${refs[0]} Used?`, icon: 'where', run: () => ctx.whereUsed?.(refs[0]) });
-    if (el && (el.kind === 'label' || el.kind === 'button')) here.push({ label: 'Edit Text', icon: 'label', kbd: 'Double-click', run: () => editText(el) });
+    if (el && (el.kind === 'label' || el.kind === 'button' || el.kind === 'shape')) here.push({ label: 'Edit Text', icon: 'label', kbd: 'Double-click', run: () => editText(el) });
     if (el?.kind === 'pipeline' && !el.rotation) here.push({ label: 'Add a Bend Here', icon: 'pipeline', run: () => addBendAt(el, [sx, sy]) });
     const opens = (el?.on_click ?? []).find((x) => x.action === 'open-screen' && x.screen);
     if (opens) here.push({ label: `Open Screen ${opens.screen}`, icon: 'screen', run: () => ctx.openScreen?.(opens.screen) });
@@ -1089,7 +1108,7 @@ export function createScreenEditor(root, ctx) {
       if (target) {
         store.edit(part(), `Bind ${tagData} to ${target}`, (scr) => {
           const el = scr.element.find((x) => x.id === target);
-          if (el.kind === 'trend') el.tags = [...new Set([...(el.tags ?? []), tagData])];
+          if (el.kind === 'trend' || el.kind === 'chart') el.tags = [...new Set([...(el.tags ?? []), tagData])];
           else el.tag = tagData;
         });
         setSelection([target]);
@@ -1109,7 +1128,7 @@ export function createScreenEditor(root, ctx) {
   function bindTarget(target) {
     const id = elementAt(target);
     const el = id && elementById(id);
-    return el && ['display', 'pipeline', 'symbol', 'trend'].includes(el.kind) ? id : null;
+    return el && TAG_KINDS.includes(el.kind) ? id : null;
   }
 
   /** Creates an element from a ToolBox / Symbol Library / Tag Browser payload centred at (sx, sy). */
@@ -1263,6 +1282,7 @@ export function createScreenEditor(root, ctx) {
     if (p !== part()) {
       // Tag renames or new screens change how buttons and displays draw.
       if (p === 'tags') render();
+      if (p === 'texts') { fillLangs(); render(); }
       return;
     }
     preview = null;

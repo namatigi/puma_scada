@@ -24,10 +24,21 @@ Quality is `"good" | "uncertain" | "bad"`.
 | `GET /api/history?tags=A,B&from=MS&to=MS&points=600` | historian | `{"series":[{"tag":"A","points":[[ts,v],…]}]}` downsampled to at most `points` per tag (min/max preserving) |
 | `GET /api/history/table?source=FM01&from=MS&to=MS&limit=500` | historian | `{"columns":["time","tag","value","quality"],"rows":[[ts,"A",1.5,"good"],…]}` newest first |
 | `GET /api/alarms` | alarms | `{"alarms":[AlarmState…]}` (see below) |
-| `POST /api/alarms/{name}/ack` | alarms | `{"ok":true}` |
+| `POST /api/alarms/{name}/ack` (optional body `{"comment":"…"}`) | alarms | `{"ok":true}`; a comment is journalled as a note |
 | `POST /api/alarms/ack-all` | alarms | `{"ok":true}` |
 | `POST /api/alarms/{name}/shelve` body `{"minutes":30}` / `…/unshelve` | alarms | `{"ok":true}` |
 | `GET /api/alarms/journal?limit=200` | alarms | `{"events":[AlarmEvent…]}` newest first |
+| `POST /api/alarms/{name}/comment` body `{"text":"…"}` | alarms | adds a note (1 to 500 characters) to the journal: a `commented` event |
+| `GET /api/history/stats?tags=A,B&from=MS&to=MS` | historian | `{"from","to","stats":[{"tag","count","min","max","avg","last","first_ts","last_ts"}]}` over every recorded sample |
+| `GET /api/audit?from=MS&to=MS&user=…&action=…&limit=500` | auth | (engineer) `{"ok":true,"entries":[{"ts","user","action","target","detail","source","ok"}]}` newest first; `action` matches a prefix (`alarm` → `alarm-ack`, `alarm-comment`…) |
+| `GET /api/recipes` | automation | `{"ok":true,"recipes":[{"name","description","fields":[{"name","tag","unit","type","writable"}],"sets":{"<set>":{"values":{"<field>":v},"saved_by","saved_at"}}}]}` |
+| `PUT /api/recipes/{recipe}/sets/{set}` body `{"values":{"<field>":v}}` | automation | saves a value set (`<data>/recipes/<recipe>.json`); unknown fields are refused (400) |
+| `DELETE /api/recipes/{recipe}/sets/{set}` | automation | removes a value set |
+| `POST /api/recipes/{recipe}/sets/{set}/apply` | automation | writes the set's values to their tags: `{"ok":all written,"results":[{"field","tag","ok","error"?}]}` |
+| `POST /api/recipes/{recipe}/capture/{set}` | automation | stores the tags' current values as the set: `{"ok":true,"set":ValueSet}` |
+| `GET /api/reports` | automation | `{"ok":true,"reports":[{"name","title","tags","history_hours"}],"files":[{"file","url","report","created"}]}` newest file first |
+| `POST /api/reports/{report}/generate` body `{"tags":[…]}` (optional extra tags) | automation | writes a printable HTML report to `<data>/reports/`: `{"ok":true,"report":{"file","url","report","created"}}` |
+| `GET /api/reports/files/{file}` | automation | the report page (`text/html`); plain file names only |
 | `GET /api/diagnostics` | gateway | `{"drivers":[{"name":…,"connected":bool,"requests":n,"errors":n,"last_error":…}], "uptime_s":…}` |
 | `GET /api/auth/session` | auth | `{"ok":true,"user":{"name":"…","role":"viewer|operator|engineer|admin"}|null,"setup":bool,"can_setup":bool,"guest_view":bool}` |
 | `POST /api/auth/session` body `{"name","password"}` | auth | signs in: `{"ok":true,"user":{…}}` and a `Set-Cookie: mc_session=…; Path=/; HttpOnly; SameSite=Strict` |
@@ -37,11 +48,13 @@ Quality is `"good" | "uncertain" | "bad"`.
 | `GET /api/auth/users` | auth | (admin) `{"ok":true,"users":[{"name","role"}…],"roles":[…]}` |
 | `PUT /api/auth/users/{name}` body `{"role"?,"password"?}` | auth | (admin) creates a user (both fields) or changes role and/or password |
 | `DELETE /api/auth/users/{name}` | auth | (admin) removes a user and ends their sessions |
-| `GET /api/studio/project` | studio | `{"project":Project,"versions":{"meta":"…","tags":"…","alarms":"…","screen:<name>":"…"},"diagnostics":[Diagnostic…]}` |
+| `GET /api/studio/project` | studio | `{"project":Project,"versions":{"meta":"…","tags":"…","alarms":"…","automation":"…","texts":"…","screen:<name>":"…"},"diagnostics":[Diagnostic…]}` |
 | `PUT /api/studio/screens/{name}` body Screen | studio | saves `screens/<name>.toml`; `{"ok":bool,"file":"…","version":"…","diagnostics":[…]}` |
 | `DELETE /api/studio/screens/{name}` | studio | removes the screen |
 | `PUT /api/studio/tags` body `[Tag…]` | studio | saves `tags.toml` |
 | `PUT /api/studio/alarms` body `[Alarm…]` | studio | saves `alarms.toml` |
+| `PUT /api/studio/automation` body Automation | studio | saves `automation.toml` (events, recipes, reports, schedules; removed when empty) |
+| `PUT /api/studio/texts` body Texts | studio | saves `texts.toml` (languages and texts; removed when empty) |
 | `PUT /api/studio/meta` body ProjectMeta | studio | saves `project.toml` |
 
 `Diagnostic` JSON: `{"severity":"error|warning|note","code":"E011","file":"tags.toml","item":"tag \"X\"","message":"…"}`.
@@ -53,9 +66,9 @@ a role that may not do something gets **403** `{"ok":false,"auth":"forbidden","e
 
 | Needs | Routes |
 |---|---|
-| viewer | every `GET` (`/api/bundle`, `/api/values`, `/api/history…`, `/api/alarms…`, `/api/diagnostics`, `/api/studio/project`), and `/ws` |
-| operator | `POST /api/write`, `POST /api/alarms/…` (ack, ack-all, shelve, unshelve), and WebSocket `write` |
-| engineer | studio `PUT`/`DELETE` |
+| viewer | every `GET` (`/api/bundle`, `/api/values`, `/api/history…`, `/api/alarms…`, `/api/recipes`, `/api/reports…`, `/api/diagnostics`, `/api/studio/project`), and `/ws` |
+| operator | `POST /api/write`, `POST /api/alarms/…` (ack, ack-all, shelve, unshelve, comment), recipe sets (save, delete, apply, capture), report generation, and WebSocket `write` |
+| engineer | studio `PUT`/`DELETE`, `GET /api/audit` |
 | admin | `/api/auth/users…` |
 
 With the runtime's `--hmi-guest`, the viewer routes also answer without a
@@ -87,7 +100,10 @@ before overwriting.
 ```
 `state` is one of `normal`, `active-unacked`, `active-acked`, `cleared-unacked`, `shelved`, `disabled` (ISA-18.2).
 
-`AlarmEvent` JSON: `{"ts":…,"name":"…","event":"activated|cleared|acked|shelved|unshelved","value":…,"user":null}`.
+`AlarmEvent` JSON: `{"ts":…,"name":"…","event":"activated|cleared|acked|shelved|unshelved|commented","value":…,"user":null,"comment":"…"}` (`comment` only on notes).
+
+The OPC UA server (`[opcua]` in `project.toml`) is described in the README,
+*OPC UA server*; it speaks OPC UA binary (`opc.tcp://`), not this protocol.
 
 ## WebSocket `/ws`
 

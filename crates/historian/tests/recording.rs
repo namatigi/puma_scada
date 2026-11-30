@@ -181,3 +181,22 @@ async fn data_logger_rows_and_tables() {
     assert!(rt.hist.table("Nope", None, 0, i64::MAX, 10).is_err());
     rt.stop().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn statistics_cover_every_recorded_sample() {
+    let p = project();
+    let dir = TempDir::new("stats");
+    let rt = Running::start(&p, &dir, Instant::now()).await;
+    for v in [10.0, 20.0, 60.0] {
+        rt.set("Flow", v);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    flush().await;
+    let st = rt.hist.stats(&["Flow".into(), "Note".into()], 0, i64::MAX).expect("stats");
+    // The start-up sample (0.0) and the three changes.
+    assert_eq!(st[0].count, 4, "{st:?}");
+    assert_eq!((st[0].min, st[0].max, st[0].avg, st[0].last), (Some(0.0), Some(60.0), Some(22.5), Some(60.0)));
+    assert!(st[0].first_ts.unwrap() < st[0].last_ts.unwrap());
+    assert_eq!(st[1].count, 0, "not historized");
+    rt.stop().await;
+}

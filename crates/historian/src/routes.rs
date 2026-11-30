@@ -2,6 +2,7 @@
 //!
 //! - `GET /api/history?tags=A,B&from=MS&to=MS&points=600`
 //! - `GET /api/history/table?source=FM01&from=MS&to=MS&limit=500[&kind=historian|logger]`
+//! - `GET /api/history/stats?tags=A,B&from=MS&to=MS` (minimum, maximum, average, count)
 //!
 //! `to` defaults to now, `from` to one hour before `to`. Queries run on the
 //! blocking pool so a long range does not stall the WebSocket.
@@ -24,7 +25,11 @@ const MAX_LIMIT: usize = 50_000;
 const MAX_TAGS: usize = 64;
 
 pub fn routes(h: Arc<Historian>) -> Router {
-    Router::new().route("/api/history", get(history)).route("/api/history/table", get(table)).with_state(h)
+    Router::new()
+        .route("/api/history", get(history))
+        .route("/api/history/table", get(table))
+        .route("/api/history/stats", get(stats))
+        .with_state(h)
 }
 
 #[derive(Deserialize)]
@@ -60,6 +65,25 @@ async fn history(State(h): State<Arc<Historian>>, Query(q): Query<HistoryQuery>)
     let result = tokio::task::spawn_blocking(move || h.query(&tags, from, to, points)).await;
     match result {
         Ok(Ok(series)) => Json(json!({ "series": series })).into_response(),
+        Ok(Err(e)) => internal(e),
+        Err(e) => internal(e.into()),
+    }
+}
+
+async fn stats(State(h): State<Arc<Historian>>, Query(q): Query<HistoryQuery>) -> Response {
+    let tags: Vec<String> = q.tags.as_deref().unwrap_or("").split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect();
+    if tags.is_empty() {
+        return bad_request("tags is required, e.g. ?tags=A,B".into());
+    }
+    if tags.len() > MAX_TAGS {
+        return bad_request(format!("at most {MAX_TAGS} tags per request"));
+    }
+    let (from, to) = match range(&h, q.from, q.to) {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    match tokio::task::spawn_blocking(move || h.stats(&tags, from, to)).await {
+        Ok(Ok(stats)) => Json(json!({ "from": from, "to": to, "stats": stats })).into_response(),
         Ok(Err(e)) => internal(e),
         Err(e) => internal(e.into()),
     }

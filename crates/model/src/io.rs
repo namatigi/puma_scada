@@ -23,6 +23,8 @@ pub const PROJECT_FILE: &str = "project.toml";
 pub const TAGS_FILE: &str = "tags.toml";
 pub const DATA_FILE: &str = "data.toml";
 pub const ALARMS_FILE: &str = "alarms.toml";
+pub const AUTOMATION_FILE: &str = "automation.toml";
+pub const TEXTS_FILE: &str = "texts.toml";
 pub const DRIVERS_DIR: &str = "drivers";
 pub const SCREENS_DIR: &str = "screens";
 
@@ -46,6 +48,12 @@ impl SourceMap {
     }
     pub fn alarms(&self) -> PathBuf {
         self.root.join(ALARMS_FILE)
+    }
+    pub fn texts(&self) -> PathBuf {
+        self.root.join(TEXTS_FILE)
+    }
+    pub fn automation(&self) -> PathBuf {
+        self.root.join(AUTOMATION_FILE)
     }
     pub fn driver(&self, name: &str) -> PathBuf {
         self.drivers
@@ -102,6 +110,8 @@ pub fn load_project(root: &Path) -> Result<(Project, SourceMap), LoadError> {
     let tags = if map.tags().exists() { read_toml::<TagsFile>(&map.tags())?.tags } else { Vec::new() };
     let data = if map.data().exists() { read_toml::<DataConfig>(&map.data())? } else { DataConfig::default() };
     let alarms = if map.alarms().exists() { read_toml::<AlarmsFile>(&map.alarms())?.alarms } else { Vec::new() };
+    let automation = if map.automation().exists() { read_toml::<crate::Automation>(&map.automation())? } else { Default::default() };
+    let texts = if map.texts().exists() { read_toml::<crate::Texts>(&map.texts())? } else { Default::default() };
 
     let mut drivers = Vec::new();
     for path in toml_files(&root.join(DRIVERS_DIR))? {
@@ -118,7 +128,7 @@ pub fn load_project(root: &Path) -> Result<(Project, SourceMap), LoadError> {
         screens.push(screen);
     }
 
-    Ok((Project { meta, tags, drivers, data, alarms, screens }, map))
+    Ok((Project { meta, tags, drivers, data, alarms, screens, automation, texts }, map))
 }
 
 /// Writes a project folder, replacing the files it owns. Driver and screen files
@@ -137,6 +147,22 @@ pub fn save_project(root: &Path, project: &Project) -> std::io::Result<()> {
         }
     } else {
         write_toml(&alarms, &AlarmsFile { alarms: project.alarms.clone() })?;
+    }
+    let texts = root.join(TEXTS_FILE);
+    if project.texts.is_empty() {
+        if texts.exists() {
+            fs::remove_file(&texts)?;
+        }
+    } else {
+        write_toml(&texts, &project.texts)?;
+    }
+    let automation = root.join(AUTOMATION_FILE);
+    if project.automation.is_empty() {
+        if automation.exists() {
+            fs::remove_file(&automation)?;
+        }
+    } else {
+        write_toml(&automation, &project.automation)?;
     }
 
     let mut keep = Vec::new();

@@ -367,6 +367,48 @@ async fn put_alarms_writes_and_empty_list_removes_file() {
 }
 
 #[tokio::test]
+async fn put_automation_writes_checks_and_empty_removes_file() {
+    let fx = Fixture::new().await;
+    let a = json!({
+        "event": [{ "name": "PumpStarted", "tag": "Pump_On", "when": "becomes-true",
+                    "command": [{ "action": "report", "report": "Shift" }] }],
+        "recipe": [{ "name": "Start", "field": [{ "name": "Pump", "tag": "Pump_On" }] }],
+        "report": [{ "name": "Shift", "title": "Shift report", "tags": ["Flow"], "history_hours": 8 }],
+        "schedule": [{ "name": "Morning", "at": "06:00", "days": ["mon"],
+                       "command": [{ "action": "recipe", "recipe": "Start", "op": "apply", "set": "Default" }] }]
+    });
+    let (status, v) = fx.call(Method::PUT, "/api/studio/automation", Some(a.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["file"], "automation.toml");
+    let errors: Vec<_> = v["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "error").collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let text = fx.read("automation.toml");
+    assert!(text.contains("[[schedule.command]]") && text.contains("when = \"becomes-true\""), "{text}");
+    let back = fx.project().await;
+    assert_eq!(back["project"]["automation"]["report"][0]["history_hours"], 8);
+    assert!(back["versions"]["automation"].as_str().is_some_and(|x| x != "absent"));
+
+    // A missing tag is a check error (the file is still saved).
+    let wrong = json!({ "event": [{ "name": "E", "tag": "Nope", "when": "changes" }] });
+    let (status, v) = fx.call(Method::PUT, "/api/studio/automation", Some(wrong.to_string())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(codes(&v).contains(&"E071".to_string()), "{v}");
+
+    // Unknown conditions and fields are refused before anything is written.
+    for bad in [
+        json!({ "event": [{ "name": "E", "tag": "Flow", "when": "sometimes" }] }),
+        json!({ "schedule": [{ "name": "S", "at": "06:00", "colour": "red" }] }),
+    ] {
+        let (status, _) = fx.call(Method::PUT, "/api/studio/automation", Some(bad.to_string())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let (status, _) = fx.call(Method::PUT, "/api/studio/automation", Some("{}".into())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!fx.root().join("automation.toml").exists());
+}
+
+#[tokio::test]
 async fn put_meta_persists_and_refuses_bad_bodies() {
     let fx = Fixture::new().await;
     let mut meta = fx.project().await["project"]["meta"].clone();

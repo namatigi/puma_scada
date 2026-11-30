@@ -15,8 +15,11 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
+# Alarm emails ([email] in project.toml); rustls with ring, Mozilla's root certificates.
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+toml.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

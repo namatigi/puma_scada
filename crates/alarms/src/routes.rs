@@ -32,6 +32,7 @@ pub fn routes(engine: Arc<AlarmEngine>) -> Router {
         .route("/api/alarms/:name/ack", post(ack))
         .route("/api/alarms/:name/shelve", post(shelve))
         .route("/api/alarms/:name/unshelve", post(unshelve))
+        .route("/api/alarms/:name/comment", post(comment))
         .with_state(engine)
 }
 
@@ -39,6 +40,16 @@ type Engine = State<Arc<AlarmEngine>>;
 
 #[derive(Deserialize, Default)]
 struct UserBody {
+    user: Option<String>,
+    /// A note recorded with an acknowledgement.
+    #[serde(default)]
+    comment: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CommentBody {
+    text: String,
+    #[serde(default)]
     user: Option<String>,
 }
 
@@ -73,7 +84,29 @@ async fn ack(State(e): Engine, actor: Option<Extension<Actor>>, Path(name): Path
         Ok(b) => b.unwrap_or_default(),
         Err(r) => return r,
     };
-    result(e.ack(&name, who(actor, body.user).as_deref()).map(|_| ()))
+    let user = who(actor, body.user);
+    let r = e.ack(&name, user.as_deref()).map(|_| ());
+    if r.is_ok() {
+        if let Some(text) = body.comment.as_deref().filter(|t| !t.trim().is_empty()) {
+            if let Err(err) = e.comment(&name, text, user.as_deref()) {
+                return error(StatusCode::BAD_REQUEST, err.to_string());
+            }
+        }
+    }
+    moviclone_auth::audit::record(user.as_deref(), "alarm-ack", &name, body.comment.clone().filter(|t| !t.trim().is_empty()), "hmi", r.is_ok());
+    result(r)
+}
+
+async fn comment(State(e): Engine, actor: Option<Extension<Actor>>, Path(name): Path<String>, body: Bytes) -> Response {
+    let body: CommentBody = match optional_body(&body) {
+        Ok(Some(b)) => b,
+        Ok(None) => return error(StatusCode::BAD_REQUEST, "body {\"text\":\"…\"} is required".into()),
+        Err(r) => return r,
+    };
+    let user = who(actor, body.user);
+    let r = e.comment(&name, &body.text, user.as_deref());
+    moviclone_auth::audit::record(user.as_deref(), "alarm-comment", &name, Some(body.text.trim().to_string()), "hmi", r.is_ok());
+    result(r)
 }
 
 async fn ack_all(State(e): Engine, actor: Option<Extension<Actor>>, body: Bytes) -> Response {
@@ -81,7 +114,9 @@ async fn ack_all(State(e): Engine, actor: Option<Extension<Actor>>, body: Bytes)
         Ok(b) => b.unwrap_or_default(),
         Err(r) => return r,
     };
-    let acked = e.ack_all(who(actor, body.user).as_deref());
+    let user = who(actor, body.user);
+    let acked = e.ack_all(user.as_deref());
+    moviclone_auth::audit::record(user.as_deref(), "alarm-ack-all", "", Some(format!("{acked} alarm(s)")), "hmi", true);
     Json(json!({ "ok": true, "acked": acked })).into_response()
 }
 
@@ -95,7 +130,10 @@ async fn shelve(State(e): Engine, actor: Option<Extension<Actor>>, Path(name): P
         return error(StatusCode::BAD_REQUEST, format!("minutes must be a positive number, got {}", body.minutes));
     }
     let duration = Duration::from_secs_f64((body.minutes * 60.0).min(1e9));
-    result(e.shelve(&name, duration, who(actor, body.user).as_deref()))
+    let user = who(actor, body.user);
+    let r = e.shelve(&name, duration, user.as_deref());
+    moviclone_auth::audit::record(user.as_deref(), "alarm-shelve", &name, Some(format!("{} min", body.minutes)), "hmi", r.is_ok());
+    result(r)
 }
 
 async fn unshelve(State(e): Engine, actor: Option<Extension<Actor>>, Path(name): Path<String>, body: Bytes) -> Response {
@@ -103,7 +141,10 @@ async fn unshelve(State(e): Engine, actor: Option<Extension<Actor>>, Path(name):
         Ok(b) => b.unwrap_or_default(),
         Err(r) => return r,
     };
-    result(e.unshelve(&name, who(actor, body.user).as_deref()))
+    let user = who(actor, body.user);
+    let r = e.unshelve(&name, user.as_deref());
+    moviclone_auth::audit::record(user.as_deref(), "alarm-unshelve", &name, None, "hmi", r.is_ok());
+    result(r)
 }
 
 /// Parses an optional JSON body; an empty body is `None`, so a body-less
@@ -122,7 +163,7 @@ fn result(r: Result<(), AlarmError>) -> Response {
     match r {
         Ok(()) => Json(json!({ "ok": true })).into_response(),
         Err(e @ AlarmError::UnknownAlarm(_)) => error(StatusCode::NOT_FOUND, e.to_string()),
-        Err(e @ AlarmError::InvalidDuration(_)) => error(StatusCode::BAD_REQUEST, e.to_string()),
+        Err(e @ (AlarmError::InvalidDuration(_) | AlarmError::InvalidComment(_))) => error(StatusCode::BAD_REQUEST, e.to_string()),
     }
 }
 

@@ -2,6 +2,7 @@
 //
 // Routes (hash):  #<Screen>   a screen (small screens open as floating panels)
 //                 #!screens   screen navigator      #!alarms   alarm page
+//                 #!recipes   recipes               #!reports  reports
 // index.html?mock runs entirely in the browser from mock/bundle.json.
 //
 // Sign-in (docs/PROTOCOL.md): viewers watch, operators also write values and
@@ -10,7 +11,7 @@
 
 import { createHttpApi } from '../shared/api.js';
 import { createWsClient } from '../shared/client.js';
-import { createScreenView, isPopupScreen } from '../shared/renderer.js';
+import { createScreenView, isPopupScreen, engType } from '../shared/renderer.js';
 import { loadSymbolMap } from '../shared/symbolmap.js';
 import { parseInputValue } from '../shared/format.js';
 import { toast } from '../shared/toast.js';
@@ -19,9 +20,11 @@ import { createTopBar } from './topbar.js';
 import { createPanels } from './panels.js';
 import { createNavigator } from './navigator.js';
 import { createAlarmPage } from './alarmpage.js';
+import { createOperationsPage, generateReport } from './operations.js';
 import { screenFromHash } from './hash.js';
 import { createAuthApi, signIn, roleAtLeast, changePasswordDialog } from '../shared/signin.js';
 import { setAccess, canOperate, mayOperate } from '../shared/access.js';
+import { translator, savedLanguage, saveLanguage, languages } from '../shared/texts.js';
 
 const params = new URLSearchParams(window.location.search);
 const MOCK = params.has('mock');
@@ -39,6 +42,8 @@ const state = {
   me: null,
   /** The runtime lets people watch without signing in (--hmi-guest). */
   guestView: false,
+  /** Language of "@Id" texts (texts.toml), or null. */
+  lang: null,
 };
 const auth = MOCK ? null : createAuthApi('');
 
@@ -67,6 +72,7 @@ async function boot() {
     applyAccess();
     [state.project, state.symbolMap] = await Promise.all([state.api.bundle(), loadSymbolMap()]);
     validateBundle(state.project);
+    state.lang = savedLanguage(state.project.texts);
   } catch (err) {
     showFatal(err);
     return;
@@ -78,9 +84,11 @@ async function boot() {
     onHome: () => navigate(mainScreen()?.name),
     onScreens: () => navigate('!screens'),
     onAlarms: () => navigate('!alarms'),
+    onOperations: () => navigate('!recipes'),
   });
   topbar.setProject(state.project.meta?.name ?? 'Project', state.project.meta?.site);
   if (!MOCK) topbar.setUser(state.me, { onSignIn: () => signInAgain({ fresh: true }), onPassword: changePassword, onSignOut: signOut });
+  topbar.setLanguages(languages(state.project.texts), state.lang, setLanguage);
   panels = createPanels(document.getElementById('panels'), { viewOptions, onChange: syncSubscriptions });
 
   const { client } = state;
@@ -92,6 +100,7 @@ async function boot() {
   client.on('values', (changes) => {
     for (const v of currentViews()) v.update(changes);
     state.current?.nav?.update(changes);
+    state.current?.ops?.update(changes);
   });
   client.on('alarms', setAlarms);
   client.on('reload', reloadProject);
@@ -114,12 +123,13 @@ async function boot() {
 function applyAccess() {
   setAccess({
     canOperate: () => MOCK || roleAtLeast(state.me?.role, 'operator'),
-    onDenied: (what) => {
+    hasRole: (level) => MOCK || roleAtLeast(state.me?.role ?? (state.guestView ? 'viewer' : null), level),
+    onDenied: (what, level = 'operator') => {
       if (!state.me) {
-        toast(`Sign in as an operator to ${what}`, { kind: 'warn' });
+        toast(`Sign in as ${level === 'admin' ? 'an' : 'a'} ${level} to ${what}`, { kind: 'warn' });
         signInAgain({ fresh: true });
       } else {
-        toast(`${state.me.name} is a ${state.me.role}: to ${what} you need the operator role`, { kind: 'warn', timeout: 4500 });
+        toast(`${state.me.name} is a ${state.me.role}: to ${what} you need the ${level} role`, { kind: 'warn', timeout: 4500 });
       }
     },
   });
@@ -200,7 +210,11 @@ async function signOut() {
   window.location.reload();
 }
 
-function setAlarms(list) {
+function setAlarms(raw) {
+  state.rawAlarms = raw;
+  // Alarm messages may be "@Id" texts too.
+  const tr = translator(state.project?.texts, state.lang);
+  const list = (raw ?? []).map((a) => (typeof a.message === 'string' && a.message[0] === '@' ? { ...a, message: tr(a.message) } : a));
   state.alarms = list;
   topbar.setAlarms(list);
   for (const v of currentViews()) v.setAlarms(list);
@@ -231,8 +245,21 @@ function findScreen(name) {
   return state.project.screens.find((sc) => sc.name === name);
 }
 
+/** Shows "@Id" texts in `lang` from now on (and remembers it in this browser). */
+function setLanguage(lang) {
+  state.lang = lang;
+  saveLanguage(lang);
+  document.documentElement.lang = lang;
+  panels.closeAll();
+  const keep = state.current;
+  teardown();
+  if (keep) route();
+  setAlarms(state.rawAlarms ?? []);
+}
+
 function viewOptions() {
   return {
+    translate: translator(state.project.texts, state.lang),
     project: state.project,
     symbolMap: state.symbolMap,
     api: state.api,
@@ -252,6 +279,7 @@ function currentViews() {
 function syncSubscriptions() {
   const tags = new Set();
   for (const v of currentViews()) v.tagsInUse().forEach((t) => tags.add(t));
+  state.current?.ops?.tags().forEach((t) => tags.add(t));
   state.client.setTags(tags);
 }
 
@@ -279,6 +307,7 @@ function teardown() {
   c?.view?.destroy();
   c?.page?.destroy();
   c?.nav?.destroy();
+  c?.ops?.destroy();
   state.current = null;
   mainEl.replaceChildren();
   mainEl.className = 'hmi-main';
@@ -288,6 +317,7 @@ function route() {
   const raw = screenFromHash(window.location.hash);
   if (raw === '!screens') return showNavigator();
   if (raw === '!alarms') return showAlarmPage();
+  if (raw === '!recipes' || raw === '!reports' || raw === '!audit' || raw.startsWith('!recipes/')) return showOperations(raw);
   const main = mainScreen();
   const sc = raw ? findScreen(raw) : main;
   if (!sc) {
@@ -346,6 +376,18 @@ function showAlarmPage() {
   syncSubscriptions();
 }
 
+function showOperations(raw) {
+  const tab = raw === '!reports' ? 'reports' : raw === '!audit' ? 'audit' : 'recipes';
+  const recipe = raw.startsWith('!recipes/') ? raw.slice('!recipes/'.length) : undefined;
+  teardown();
+  mainEl.classList.add('hmi-main-page');
+  const ops = createOperationsPage(mainEl, { api: state.api, tab, recipe, onTags: syncSubscriptions, canAudit: () => !MOCK && roleAtLeast(state.me?.role, 'engineer') });
+  state.current = { kind: 'ops', ops };
+  topbar.setScreen(tab === 'reports' ? 'Reports' : 'Recipes');
+  topbar.setAutoHide(false);
+  syncSubscriptions();
+}
+
 function onKey(e) {
   if (e.key === 'Escape' && !e.target.closest?.('.mc-editor')) {
     if (panels.closeTop()) e.preventDefault();
@@ -384,7 +426,7 @@ async function runCommand(cmd, ctx = {}) {
       const mode = cmd.mode ?? 'set';
       let value;
       try {
-        value = parseInputValue(cmd.value, tag.type, state.project.meta?.culture);
+        value = parseInputValue(cmd.value, engType(tag), state.project.meta?.culture);
       } catch (err) {
         toast(`${cmd.tag}: ${err.message}`, { kind: 'error' });
         return;
@@ -395,8 +437,37 @@ async function runCommand(cmd, ctx = {}) {
       return;
     }
     case 'report':
-      toast(`Report "${cmd.report}" is not available yet`, { kind: 'warn' });
+      await generateReport(state.api, cmd.report, cmd.tags ?? []);
       return;
+    case 'open-alarms':
+      navigate('!alarms');
+      return;
+    case 'recipe': {
+      const op = cmd.op ?? 'show';
+      if (op === 'show') {
+        navigate(`!recipes/${cmd.recipe}`);
+        return;
+      }
+      if (!cmd.set) {
+        toast(`Recipe "${cmd.recipe}": the command names no value set`, { kind: 'error' });
+        return;
+      }
+      if (!mayOperate(op === 'apply' ? 'apply recipes' : 'save recipe sets')) return;
+      try {
+        if (op === 'apply') {
+          const res = await state.api.applyRecipeSet(cmd.recipe, cmd.set);
+          const bad = (res?.results ?? []).filter((x) => !x.ok);
+          if (bad.length) toast(`${cmd.recipe} "${cmd.set}": ${bad.length} value(s) not written`, { kind: 'warn' });
+          else toast(`${cmd.recipe}: "${cmd.set}" applied`, { kind: 'ok', timeout: 2500 });
+        } else {
+          await state.api.captureRecipeSet(cmd.recipe, cmd.set);
+          toast(`${cmd.recipe}: current values saved as "${cmd.set}"`, { kind: 'ok', timeout: 2500 });
+        }
+      } catch (err) {
+        toast(`${cmd.recipe}: ${err.message}`, { kind: 'error' });
+      }
+      return;
+    }
     default:
       toast(`Unknown command "${cmd.action}"`, { kind: 'warn' });
   }

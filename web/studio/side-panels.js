@@ -21,6 +21,20 @@ const TOOL_VARIANTS = [
   { kind: 'trend', title: 'Trend / Data Analysis', hint: 'trend' },
   { kind: 'history-table', title: 'Historical Log Viewer', hint: 'history-table' },
   { kind: 'alarm-list', title: 'Alarm Window', hint: 'alarm-list' },
+  { kind: 'shape', title: 'Rectangle', hint: 'shape' },
+  { kind: 'shape', variant: 'ellipse', title: 'Ellipse', hint: 'shape' },
+  { kind: 'shape', variant: 'line', title: 'Line', hint: 'shape' },
+  { kind: 'shape', variant: 'polygon', title: 'Polygon', hint: 'shape' },
+  { kind: 'image', title: 'Image', hint: 'image' },
+  { kind: 'gauge', title: 'Gauge', hint: 'gauge' },
+  { kind: 'bar-graph', title: 'Bar Graph', hint: 'bar-graph' },
+  { kind: 'chart', title: 'Chart', hint: 'chart' },
+  { kind: 'slider', title: 'Slider', hint: 'slider' },
+  { kind: 'switch', title: 'Switch', hint: 'switch' },
+  { kind: 'combo-box', title: 'Combo Box', hint: 'combo-box' },
+  { kind: 'clock', title: 'Clock', hint: 'clock' },
+  { kind: 'alarm-banner', title: 'Alarm Banner', hint: 'alarm-banner' },
+  { kind: 'embedded-screen', title: 'Embedded Screen', hint: 'embedded-screen' },
 ];
 
 function dragPayload(el, type, data, onAdd) {

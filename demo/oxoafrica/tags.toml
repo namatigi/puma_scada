@@ -720,3 +720,27 @@ station = "Flow_Meter_1"
 area = "holding-register"
 register = 422
 write = "single"
+
+[[tag]]
+name = "FM_01_Batch_Target"
+description = "HFO batch target (recipe value; memory tag)"
+type = "f64"
+access = "read-write"
+
+[[tag]]
+name = "FM_02_Batch_Target"
+description = "Gasoil batch target (recipe value; memory tag)"
+type = "f64"
+access = "read-write"
+
+[[tag]]
+name = "FM_03_Batch_Target"
+description = "JET A-1 batch target (recipe value; memory tag)"
+type = "f64"
+access = "read-write"
+
+[[tag]]
+name = "FM_04_Batch_Target"
+description = "Gasoline batch target (recipe value; memory tag)"
+type = "f64"
+access = "read-write"

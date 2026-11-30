@@ -14,6 +14,7 @@
 //! // handlers: `me: Signed` (state implements HasAuth), then `me.require(Role::Operator, "writing")?`
 //! ```
 
+pub mod audit;
 mod routes;
 mod session;
 pub mod users;

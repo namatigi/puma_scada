@@ -8,11 +8,14 @@
 
 let canOperateFn = () => true;
 let onDeniedFn = () => {};
+/** (level) => whether the signed-in user has at least that role. */
+let hasRoleFn = () => true;
 const listeners = new Set();
 
-export function setAccess({ canOperate, onDenied } = {}) {
+export function setAccess({ canOperate, onDenied, hasRole } = {}) {
   if (canOperate) canOperateFn = canOperate;
   if (onDenied) onDeniedFn = onDenied;
+  if (hasRole) hasRoleFn = hasRole;
   for (const fn of listeners) fn();
 }
 
@@ -25,6 +28,16 @@ export function canOperate() {
 export function mayOperate(what) {
   if (canOperateFn()) return true;
   onDeniedFn(what);
+  return false;
+}
+
+/**
+ * Per-object access level (`access = "engineer"` on an element): `true` when
+ * allowed; otherwise tells the user and answers `false`.
+ */
+export function mayUse(level, what) {
+  if (!level || hasRoleFn(level)) return true;
+  onDeniedFn(what, level);
   return false;
 }
 

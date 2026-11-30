@@ -359,7 +359,7 @@ fn import_screen(
                 }
             }
         }
-        elements.push(Element { id, kind, x, y, w, h, rotation: angle, on_click });
+        elements.push(Element { id, kind, x, y, w, h, rotation: angle, on_click, access: None, style: Default::default(), animation: Default::default() });
     }
 
     // References to elements that no longer exist in the XAML.

@@ -84,9 +84,16 @@ pub(crate) async fn write(State(st): State<AppState>, actor: Option<Extension<mo
     };
     let user = actor.map(|Extension(a)| a.0);
     tracing::info!(tag = %body.tag, mode = ?body.mode, user = user.as_deref().unwrap_or("-"), "write via REST");
+    let shown = format!("{} ({:?})", body.value, body.mode).to_lowercase();
     match execute_write(&st.store, &st.write_locks, &body.tag, body.value, body.mode).await {
-        Ok(()) => Json(json!({"ok": true})).into_response(),
-        Err(Failure(status, error)) => (status, Json(json!({"ok": false, "error": error}))).into_response(),
+        Ok(()) => {
+            moviclone_auth::audit::record(user.as_deref(), "write", &body.tag, Some(shown), "hmi", true);
+            Json(json!({"ok": true})).into_response()
+        }
+        Err(Failure(status, error)) => {
+            moviclone_auth::audit::record(user.as_deref(), "write", &body.tag, Some(format!("{shown}: {error}")), "hmi", false);
+            (status, Json(json!({"ok": false, "error": error}))).into_response()
+        }
     }
 }
 

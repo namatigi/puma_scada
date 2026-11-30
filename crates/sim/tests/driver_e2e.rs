@@ -20,6 +20,8 @@ fn tag(name: &str, ty: DataType, station: &str, area: ModbusArea, register: u16,
         address: Some(Address::Modbus(ModbusAddress { driver: "fm".into(), station: station.into(), area, register, write })),
         historian: None,
         legacy_id: None,
+        unit: None,
+        scale: None,
     }
 }
 

@@ -1,0 +1,21 @@
+[package]
+name = "moviclone-opcua"
+description = "OPC UA server (IEC 62541): the project's tags as variables to browse, read, subscribe to and write"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+moviclone-model.workspace = true
+moviclone-tagdb.workspace = true
+moviclone-auth.workspace = true
+async-opcua = { version = "0.19", features = ["server"] }
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tokio.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+async-opcua = { version = "0.19", features = ["server", "client"] }
+tempfile = "3"

@@ -16,7 +16,7 @@ use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::Message;
 
 fn mem(name: &str, ty: DataType) -> Tag {
-    Tag { name: name.into(), description: None, data_type: ty, access: Access::ReadWrite, address: None, historian: None, legacy_id: None }
+    Tag { name: name.into(), description: None, data_type: ty, access: Access::ReadWrite, address: None, historian: None, legacy_id: None, unit: None, scale: None }
 }
 
 fn project(name: &str) -> Project {

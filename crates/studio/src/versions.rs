@@ -36,6 +36,8 @@ pub fn of_project(root: &Path, map: Option<&SourceMap>) -> BTreeMap<String, Stri
     out.insert("meta".to_string(), of_file(&files::project_file(root)));
     out.insert("tags".to_string(), of_file(&files::tags_file(root)));
     out.insert("alarms".to_string(), of_file(&files::alarms_file(root)));
+    out.insert("automation".to_string(), of_file(&files::automation_file(root)));
+    out.insert("texts".to_string(), of_file(&files::texts_file(root)));
     if let Some(map) = map {
         for (name, path) in &map.screens {
             out.insert(format!("screen:{name}"), of_file(path));

@@ -1,0 +1,120 @@
+# Automation for the OXOAFRICA demo (see demo/README.md): report layouts for
+# the meter panels' Report buttons, a batch report whenever a meter stops
+# loading, a daily report at 06:00, and the batch targets recipe.
+
+[[report]]
+name = "Report1"
+title = "HFO meter FM_01"
+description = "Totals, current values and the last 24 hours of the HFO loading meter."
+tags = ["FM_01_MassFlow", "FM_01_Mass_Total", "FM_01_Mass_Inv", "FM_01_Density", "FM_01_Temp", "FM_01_Vol", "FM_01_Volume_Rate", "FM_01_External_Pressure"]
+history_hours = 24
+
+[[report]]
+name = "Report2"
+title = "Gasoil meter FM_02"
+description = "Totals, current values and the last 24 hours of the Gasoil loading meter."
+tags = ["FM_02_MassFlow", "FM_02_Mass_Total", "FM_02_Mass_Inv", "FM_02_Density", "FM_02_Temp", "FM_02_Vol", "FM_02_Volume_Rate", "FM_02_External_Pressure"]
+history_hours = 24
+
+[[report]]
+name = "Report3"
+title = "JET A-1 meter FM_03"
+description = "Totals, current values and the last 24 hours of the JET A-1 loading meter."
+tags = ["FM_03_MassFlow", "FM_03_Mass_Total", "FM_03_Mass_Inv", "FM_03_Density", "FM_03_Temp", "FM_03_Vol", "FM_03_Volume_Rate", "FM_03_External_Pressure"]
+history_hours = 24
+
+[[report]]
+name = "Report4"
+title = "Gasoline meter FM_04"
+description = "Totals, current values and the last 24 hours of the Gasoline loading meter."
+tags = ["FM_04_MassFlow", "FM_04_Mass_Total", "FM_04_Mass_Inv", "FM_04_Density", "FM_04_Temp", "FM_04_Vol", "FM_04_Volume_Rate", "FM_04_External_Pressure"]
+history_hours = 24
+
+[[event]]
+name = "FM01_LoadingFinished"
+tag = "FM_01_MassFlow"
+when = "falls-below"
+limit = 1.0
+description = "HFO: the meter stopped loading; write a batch report."
+
+[[event.command]]
+action = "report"
+report = "Report1"
+
+[[event]]
+name = "FM02_LoadingFinished"
+tag = "FM_02_MassFlow"
+when = "falls-below"
+limit = 1.0
+description = "Gasoil: the meter stopped loading; write a batch report."
+
+[[event.command]]
+action = "report"
+report = "Report2"
+
+[[event]]
+name = "FM03_LoadingFinished"
+tag = "FM_03_MassFlow"
+when = "falls-below"
+limit = 1.0
+description = "JET A-1: the meter stopped loading; write a batch report."
+
+[[event.command]]
+action = "report"
+report = "Report3"
+
+[[event]]
+name = "FM04_LoadingFinished"
+tag = "FM_04_MassFlow"
+when = "falls-below"
+limit = 1.0
+description = "Gasoline: the meter stopped loading; write a batch report."
+
+[[event.command]]
+action = "report"
+report = "Report4"
+
+[[schedule]]
+name = "DailyMeterReports"
+at = "06:00"
+description = "A report of every meter at the start of the day shift."
+
+[[schedule.command]]
+action = "report"
+report = "Report1"
+
+[[schedule.command]]
+action = "report"
+report = "Report2"
+
+[[schedule.command]]
+action = "report"
+report = "Report3"
+
+[[schedule.command]]
+action = "report"
+report = "Report4"
+
+[[recipe]]
+name = "Batch targets"
+description = "Target quantity per meter for the next batch."
+
+[[recipe.field]]
+name = "HFO"
+tag = "FM_01_Batch_Target"
+unit = "mTon"
+
+[[recipe.field]]
+name = "Gasoil"
+tag = "FM_02_Batch_Target"
+unit = "mTon"
+
+[[recipe.field]]
+name = "JET A-1"
+tag = "FM_03_Batch_Target"
+unit = "mTon"
+
+[[recipe.field]]
+name = "Gasoline"
+tag = "FM_04_Batch_Target"
+unit = "mTon"

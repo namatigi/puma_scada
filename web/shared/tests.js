@@ -19,6 +19,9 @@ import { screenFromHash } from '../hmi/hash.js';
 import { roleAtLeast, ROLES } from './signin.js';
 import { setAccess, canOperate, mayOperate } from './access.js';
 import { createHttpApi } from './api.js';
+import { compile, tryCompile, truthy as exprTruthy } from './expr.js';
+import { translator, languages, defaultLanguage } from './texts.js';
+import { scaleTicks, formatClock } from './objects.js';
 
 const results = [];
 let group = '';
@@ -370,9 +373,9 @@ await checkAsync('renders Manifold with every element and live values', async ()
   const cmds = [];
   const view = createScreenView(host, sc, { project: bundle, symbolMap: map, onCommand: (c) => cmds.push(c), widgets: 'placeholder' });
   eq(host.querySelectorAll('.mc-el').length, sc.element.length, 'element count: ');
-  view.update({ FM_02_MassFlow: { v: 12.345, q: 'good', ts: Date.now() }, FM_04_START: { v: true, q: 'good', ts: Date.now() } });
+  view.update({ FM_02_MassFlow: { v: 12.345, q: 'good', ts: Date.now() }, FM_04_MassFlow: { v: 50, q: 'good', ts: Date.now() } });
   eq(view.elementNode('EditDisplay3').querySelector('.mc-display-value').textContent, '12.3');
-  ok(view.elementNode('Pipeline').classList.contains('mc-flowing'), 'pipe animates when its tag is on');
+  ok(view.elementNode('Pipeline').classList.contains('mc-flowing'), 'pipe animates while its meter has flow');
   view.update({ FM_02_MassFlow: { v: 1, q: 'bad', ts: Date.now() } });
   ok(view.elementNode('EditDisplay3').classList.contains('mc-q-bad'), 'bad quality styles the display');
   view.elementNode('ButtonControl').dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -466,6 +469,85 @@ await checkAsync('a request refused for an ended session signs in again and is s
 });
 
 // ---------------------------------------------------------------- report
+
+group = 'texts and objects';
+check('@Id texts resolve in the chosen language, then the default', () => {
+  const texts = { languages: ['en', 'sw'], text: { Start: { en: 'Start', sw: 'Anza' }, Stop: { en: 'Stop' } } };
+  const tr = translator(texts, 'sw');
+  eq([tr('@Start'), tr('@Stop'), tr('@Nope'), tr('Plain'), tr(undefined)], ['Anza', 'Stop', '@Nope', 'Plain', undefined]);
+  eq([languages(texts), defaultLanguage(texts), defaultLanguage({})], [['en', 'sw'], 'en', null]);
+});
+check('scales label both ends without crowding', () => {
+  eq(scaleTicks(0, 150, 8).ticks, [0, 20, 40, 60, 80, 100, 120, 150], 'no 140 next to 150: ');
+  eq(scaleTicks(0, 150, 6).ticks, [0, 50, 100, 150]);
+  eq(scaleTicks(700, 1000, 5).ticks, [700, 800, 900, 1000]);
+  eq(formatClock(new Date(2026, 10, 30, 6, 5, 9), 'dd/MM/yyyy HH:mm:ss'), '30/11/2026 06:05:09');
+});
+
+group = 'animations';
+check('expressions parse, list their tags and evaluate', () => {
+  const e = compile('FM_01_MassFlow > 1 and not FM_01_Alarm || max(A, B * 2) >= -3.5e1');
+  eq([...e.tags].sort(), ['A', 'B', 'FM_01_Alarm', 'FM_01_MassFlow']);
+  const v = { FM_01_MassFlow: 5, FM_01_Alarm: false, A: -100, B: -100 };
+  eq(e.eval((t) => v[t]), true);
+  eq(compile('(Level - 20) / 2').eval(() => 30), 5);
+  eq(compile("Mode == 'AUTO'").eval(() => 'auto'), true, 'text compares without case');
+  eq(compile('Flow > 1').eval(() => null), null, 'no value, no answer');
+  eq(exprTruthy(compile('Flow > 1').eval(() => null)), false);
+  eq(compile('clamp(X, 0, 10)').eval(() => 42), 10);
+  eq(compile('1 / 0').eval(() => 0), null);
+});
+check('expression mistakes are reported, never run', () => {
+  for (const [src, needle] of [['', 'empty'], ['A >', 'ends too early'], ['A = 1', 'use =='], ['(A + 1', 'missing )'], ['alert(1)', 'unknown function'], ['A B', 'after the expression'], ["'x", 'not closed']]) {
+    const c = tryCompile(src);
+    ok(c.error && c.error.message.includes(needle), `${src}: ${c.error?.message}`);
+  }
+});
+check('animations hide, blink, colour, fill, move and re-text an element', () => {
+  const host = document.getElementById('stage');
+  const screen = { name: 'A', width: 400, height: 300, element: [
+    { id: 'L', kind: 'label', text: 'x', x: 10, y: 20, w: 100, h: 40,
+      style: { color: '#ffffff', font_size: 18, bold: true },
+      animation: {
+        visible: 'On', blink: 'Level > 90',
+        colors: { value: 'Level', steps: [{ at: 0, color: 'green' }, { at: 80, color: 'red' }] },
+        bar: { value: 'Level', min: 0, max: 100 },
+        move: { value: 'Level', min: 0, max: 100, dx: 100, dy: 0 },
+        text: { value: 'On', map: { true: 'Running', false: 'Stopped' } },
+      } },
+    { id: 'B', kind: 'button', text: 'Go', x: 10, y: 100, w: 80, h: 30, access: 'admin', animation: { enable: 'On' }, on_click: [{ action: 'open-screen', screen: 'A' }] },
+  ] };
+  const cmds = [];
+  const view = createScreenView(host, screen, { project: { tags: [], screens: [screen], meta: {} }, onCommand: (c) => cmds.push(c) });
+  const L = view.elementNode('L');
+  const B = view.elementNode('B');
+  eq(L.querySelector('.mc-label-text').getAttribute('font-size'), '18.0');
+  ok(L.classList.contains('mc-color'), 'style colour');
+  ok(view.tagsInUse().has('Level') && view.tagsInUse().has('On'), 'animation tags are subscribed');
+  view.update({ On: { v: true, q: 'good' }, Level: { v: 95, q: 'good' } });
+  ok(!L.classList.contains('mc-hidden') && L.classList.contains('mc-blink'), 'visible and blinking');
+  eq(L.style.getPropertyValue('--mc-fill'), 'red');
+  eq(L.querySelector('.mc-label-text').textContent, 'Running');
+  eq(L.querySelector('.mc-anim-bar').getAttribute('height'), '38.00');
+  ok(L.getAttribute('transform').startsWith('translate(105 20)'), L.getAttribute('transform'));
+  view.update({ On: { v: false, q: 'good' }, Level: { v: 10, q: 'good' } });
+  ok(L.classList.contains('mc-hidden') && !L.classList.contains('mc-blink'), 'hidden, not blinking');
+  eq(L.style.getPropertyValue('--mc-fill'), 'green');
+  eq(L.querySelector('.mc-label-text').textContent, 'Stopped');
+  ok(B.classList.contains('mc-disabled'), 'disabled while On is false');
+  B.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  eq(cmds.length, 0, 'a disabled button does nothing: ');
+  view.update({ On: { v: true, q: 'good' } });
+  let denied = null;
+  setAccess({ canOperate: () => true, hasRole: (lvl) => lvl !== 'admin', onDenied: (what, lvl) => { denied = lvl; } });
+  B.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  eq([cmds.length, denied], [0, 'admin'], 'admin-only button for a non-admin: ');
+  setAccess({ hasRole: () => true });
+  B.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  eq(cmds.length, 1);
+  view.destroy();
+});
+
 const failed = results.filter((r) => !r.ok);
 const summary = document.getElementById('summary');
 summary.textContent = `${results.length - failed.length} / ${results.length} passed`;

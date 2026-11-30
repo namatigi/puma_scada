@@ -1,8 +1,8 @@
 //! Writing project files: same TOML layout as `moviclone_model::save_project`,
 //! written atomically so a crash or a concurrent reader never sees half a file.
 
-use moviclone_model::io::{ALARMS_FILE, PROJECT_FILE, SCREENS_DIR, TAGS_FILE};
-use moviclone_model::{Alarm, ProjectMeta, Screen, Tag};
+use moviclone_model::io::{ALARMS_FILE, AUTOMATION_FILE, PROJECT_FILE, SCREENS_DIR, TAGS_FILE, TEXTS_FILE};
+use moviclone_model::{Alarm, Automation, ProjectMeta, Screen, Tag, Texts};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -91,6 +91,12 @@ pub fn tags_file(root: &Path) -> PathBuf {
 pub fn alarms_file(root: &Path) -> PathBuf {
     root.join(ALARMS_FILE)
 }
+pub fn texts_file(root: &Path) -> PathBuf {
+    root.join(TEXTS_FILE)
+}
+pub fn automation_file(root: &Path) -> PathBuf {
+    root.join(AUTOMATION_FILE)
+}
 pub fn default_screen_file(root: &Path, name: &str) -> PathBuf {
     root.join(SCREENS_DIR).join(format!("{name}.toml"))
 }
@@ -117,6 +123,34 @@ pub fn write_alarms(root: &Path, alarms: Vec<Alarm>) -> Result<(), String> {
         };
     }
     let text = to_toml_checked(&AlarmsFile { alarms })?;
+    write_atomic(&path, &text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// Events, recipes, reports and schedules; nothing left removes `automation.toml`.
+pub fn write_automation(root: &Path, a: &Automation) -> Result<(), String> {
+    let path = automation_file(root);
+    if a.is_empty() {
+        return match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("cannot remove {}: {e}", path.display())),
+        };
+    }
+    let text = to_toml_checked(a)?;
+    write_atomic(&path, &text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// Texts in several languages; nothing left removes `texts.toml`.
+pub fn write_texts(root: &Path, t: &Texts) -> Result<(), String> {
+    let path = texts_file(root);
+    if t.is_empty() {
+        return match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("cannot remove {}: {e}", path.display())),
+        };
+    }
+    let text = to_toml_checked(t)?;
     write_atomic(&path, &text).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 

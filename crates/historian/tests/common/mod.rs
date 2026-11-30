@@ -21,6 +21,8 @@ pub fn tag(name: &str, ty: DataType, historian: Option<&str>) -> Tag {
         address: None,
         historian: historian.map(String::from),
         legacy_id: None,
+        unit: None,
+        scale: None,
     }
 }
 

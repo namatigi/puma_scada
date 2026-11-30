@@ -191,6 +191,22 @@ impl Auth {
 
     /// Checks a name and password; on success starts a session and returns its token.
     pub fn sign_in(&self, name: &str, password: &str) -> Result<(String, User), AuthError> {
+        let user = self.verify(name, password)?;
+        let mut inner = self.lock();
+        let token = new_token().map_err(AuthError::Internal)?;
+        let now = Instant::now();
+        inner.sessions.retain(|_, s| now.duration_since(s.last_seen) < IDLE_TIMEOUT);
+        inner.sessions.insert(token.clone(), Session { user: user.name.clone(), last_seen: now });
+        tracing::info!(user = %user.name, role = %user.role, "sign-in");
+        crate::audit::record(Some(&user.name), "sign-in", "", None, "", true);
+        Ok((token, user))
+    }
+
+    /// Checks a name and password without starting a session (other protocols,
+    /// e.g. OPC UA, keep their own sessions). Wrong passwords count towards the
+    /// same lock-out as HMI sign-ins. Hashing takes a while: call it from a
+    /// blocking task.
+    pub fn verify(&self, name: &str, password: &str) -> Result<User, AuthError> {
         let key = name.trim().to_ascii_lowercase();
         let stored = {
             let mut inner = self.lock();
@@ -217,12 +233,7 @@ impl Auth {
         match (ok, stored) {
             (true, Some(user)) => {
                 inner.failures.remove(&key);
-                let token = new_token().map_err(AuthError::Internal)?;
-                let now = Instant::now();
-                inner.sessions.retain(|_, s| now.duration_since(s.last_seen) < IDLE_TIMEOUT);
-                inner.sessions.insert(token.clone(), Session { user: user.name.clone(), last_seen: now });
-                tracing::info!(user = %user.name, role = %user.role, "sign-in");
-                Ok((token, user))
+                Ok(user)
             }
             _ => {
                 let f = inner.failures.entry(key).or_default();
@@ -232,14 +243,23 @@ impl Auth {
                     f.locked_until = Some(Instant::now() + LOCKOUT);
                 }
                 tracing::warn!(user = %name.trim(), "sign-in refused: wrong name or password");
+                crate::audit::record(Some(name.trim()), "sign-in", "", Some("wrong name or password".into()), "", false);
                 Err(AuthError::Unauthorized("wrong user name or password".into()))
             }
         }
     }
 
+    /// The user's current role, or `None` when there is no such user (any more).
+    pub fn role_of(&self, name: &str) -> Option<Role> {
+        let mut inner = self.lock();
+        let list = users_locked(&self.file, &mut inner).ok()?;
+        users::find(&list, name).map(|i| list[i].role)
+    }
+
     pub fn sign_out(&self, token: &str) {
         if let Some(s) = self.lock().sessions.remove(token) {
             tracing::info!(user = %s.user, "sign-out");
+            crate::audit::record(Some(&s.user), "sign-out", "", None, "", true);
         }
     }
 

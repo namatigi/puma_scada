@@ -70,6 +70,17 @@ fn two_meters_gasoline_and_gasoil() {
         assert!(manifold.elements.iter().any(|e| e.id == id), "{id} (Gasoline or Gasoil line) is missing");
     }
 
+    // Automation keeps only the chosen meters' parts.
+    let a = &p.automation;
+    let mut reports: Vec<&str> = a.reports.iter().map(|r| r.name.as_str()).collect();
+    reports.sort();
+    assert_eq!(reports, ["Report2", "Report4"]);
+    assert_eq!(a.events.len(), 2);
+    assert!(a.events.iter().all(|e| e.tag.starts_with("FM_02_") || e.tag.starts_with("FM_04_")));
+    assert_eq!(a.schedules[0].commands.len(), 2, "the daily schedule reports only the two meters");
+    assert_eq!(a.recipes[0].fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Gasoil", "Gasoline"]);
+    assert_eq!(p.meta.reports, ["Report2", "Report4"]);
+
     // The two remaining "Trend & Log" buttons move down into the lowest places.
     let (t, _) = template();
     let y = |p: &Project, id: &str| p.screen("Manifold").unwrap().elements.iter().find(|e| e.id == id).map(|e| e.y);

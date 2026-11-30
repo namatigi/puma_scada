@@ -74,6 +74,8 @@ export function createStudioApi(base = '', { timeoutMs = 20000, fetchImpl = (...
     deleteScreen: (name, version) => request('DELETE', `/api/studio/screens/${enc(name)}`, undefined, version),
     saveTags: (tags, version) => request('PUT', '/api/studio/tags', tags, version),
     saveAlarms: (alarms, version) => request('PUT', '/api/studio/alarms', alarms, version),
+    saveTexts: (texts, version) => request('PUT', '/api/studio/texts', texts, version),
+    saveAutomation: (automation, version) => request('PUT', '/api/studio/automation', automation, version),
     saveMeta: (meta, version) => request('PUT', '/api/studio/meta', meta, version),
     /** Is a runtime (gateway) answering on this origin? */
     async runtimeAlive() {

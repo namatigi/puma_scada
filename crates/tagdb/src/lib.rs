@@ -224,6 +224,12 @@ impl TagStore {
         0..self.defs.len() as TagId
     }
 
+    /// The scaling applied to a device tag's values, if any.
+    pub fn scale(&self, id: TagId) -> Option<moviclone_model::Scale> {
+        let def = &self.defs[id as usize];
+        def.scale.filter(|s| def.address.is_some() && s.is_valid() && !matches!(def.data_type, DataType::Bool | DataType::String))
+    }
+
     pub fn get(&self, id: TagId) -> Sample {
         self.cells[id as usize].read().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -237,11 +243,17 @@ impl TagStore {
     /// [`Change`] when value or quality differ from the stored sample, and
     /// returns whether it did.
     pub fn update(&self, id: TagId, value: Value, quality: Quality) -> bool {
+        let def = &self.defs[id as usize];
         let (value, quality) = match value {
             Value::Null => (Value::Null, quality),
-            v => match v.coerce(self.defs[id as usize].data_type) {
-                Ok(v) => (v, quality),
-                Err(_) => (Value::Null, Quality::Bad),
+            v => match (self.scale(id), v.coerce(def.data_type)) {
+                // Device values of a scaled tag become engineering values.
+                (Some(sc), Ok(raw)) => match raw.as_f64() {
+                    Some(r) => (Value::Float(sc.to_eng(r)), quality),
+                    None => (Value::Null, Quality::Bad),
+                },
+                (None, Ok(v)) => (v, quality),
+                (_, Err(_)) => (Value::Null, Quality::Bad),
             },
         };
         let sample = {
@@ -281,6 +293,16 @@ impl TagStore {
     /// owning driver, waiting for the device to confirm.
     pub async fn write(&self, id: TagId, value: Value) -> Result<(), WriteError> {
         let def = self.defs.get(id as usize).ok_or_else(|| WriteError::UnknownTag(id.to_string()))?;
+        // An engineering value of a scaled tag goes to the device as a raw value.
+        let value = match self.scale(id) {
+            Some(sc) => {
+                let eng = value.as_f64().ok_or_else(|| WriteError::BadValue(format!("{value} is not a number")))?;
+                let raw = sc.to_raw(eng);
+                let raw = if matches!(def.data_type, DataType::F32 | DataType::F64) { raw } else { raw.round() };
+                Value::Float(raw)
+            }
+            None => value,
+        };
         let value = value.coerce(def.data_type).map_err(WriteError::BadValue)?;
         let Some(address) = &def.address else {
             self.update(id, value, Quality::Good);

@@ -453,3 +453,12 @@ select.st-cell option { background: #252526; }
 .st-testing .st-canvas-frame { box-shadow: 0 0 0 2px var(--st-green), 0 6px 26px rgba(0, 0, 0, .6); }
 .st-testing .st-canvas-scroll { cursor: default; }
 .st-canvas-bar .st-tb.on { background: var(--st-accent-soft); border-color: var(--st-accent); }
+
+/* ------------------------------------------------------------ automation (events, recipes, reports, schedulers) */
+.st-auto-body { flex: 1; display: flex; min-height: 0; }
+.st-auto-body > .st-grid-split { flex: 1; min-width: 0; }
+.st-auto-detail { width: 340px; flex: none; overflow: auto; border-left: 1px solid var(--st-border); background: var(--st-panel); padding-bottom: 12px; }
+.st-auto-detail h3 { margin: 0; padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--st-text-2); border-bottom: 1px solid var(--st-border); }
+.st-auto-note, .st-auto-hint { padding: 6px 10px 2px 16px; color: var(--st-dim); line-height: 1.4; }
+.st-auto-hint { padding: 14px; }
+.st-auto-doc .st-subtab { height: 22px; }

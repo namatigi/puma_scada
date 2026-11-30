@@ -3,6 +3,15 @@
 // with optional accent fills via the "a" (accent) and "g" (green) / "r" (red) classes.
 
 const P = {
+  shape: '<path class="fillish" d="M2 3.5h7v6H2z"/><circle cx="11" cy="10.5" r="3.5"/>',
+  image: '<path d="M1.5 2.5h13v11h-13z"/><path d="M1.5 11l4-4 3 3 2-2 4 4"/><circle cx="11" cy="5.5" r="1.2"/>',
+  gauge: '<path d="M2.5 11.5a5.5 5.5 0 1111 0"/><path class="a" d="M8 11.5l3-4"/><circle cx="8" cy="11.5" r="1"/>',
+  bargraph: '<path d="M5 1.5h6v13H5z"/><path class="fillish a" d="M5 8h6v6.5H5z"/><path d="M2 4h2M2 8h2M2 12h2"/>',
+  chart: '<path d="M1.5 1.5v13h13"/><path class="fillish" d="M4 9h2v5H4zM7.5 5h2v9h-2zM11 7h2v7h-2z"/>',
+  slider: '<path d="M1.5 8h13"/><circle class="fillish" cx="6" cy="8" r="2.5"/>',
+  switch: '<rect x="1.5" y="4.5" width="13" height="7" rx="3.5"/><circle class="fillish g" cx="11" cy="8" r="2.3"/>',
+  combo: '<path d="M1.5 4.5h13v7h-13z"/><path d="M10 7l1.5 1.5L13 7"/><path d="M3.5 8h4"/>',
+  clock: '<circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/>',
   undo: '<path d="M5 4L2 7l3 3"/><path d="M2.5 7H10a3.5 3.5 0 010 7H7"/>',
   redo: '<path d="M11 4l3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 000 7h3"/>',
   new: '<path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13"/><path class="a" d="M6.5 9.5h4M8.5 7.5v4"/>',

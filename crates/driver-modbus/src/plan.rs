@@ -140,6 +140,8 @@ mod tests {
             })),
             historian: None,
             legacy_id: None,
+            unit: None,
+            scale: None,
         }
     }
 

@@ -9,7 +9,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 pub fn tag(name: &str, ty: DataType) -> Tag {
-    Tag { name: name.into(), description: None, data_type: ty, access: Access::ReadWrite, address: None, historian: None, legacy_id: None }
+    Tag { name: name.into(), description: None, data_type: ty, access: Access::ReadWrite, address: None, historian: None, legacy_id: None, unit: None, scale: None }
 }
 
 pub fn alarm(name: &str, tag: &str, condition: AlarmCondition) -> Alarm {

@@ -176,6 +176,11 @@ export function createAlarmList(host, opts) {
         btn.addEventListener('click', () => { if (mayOperate('shelve alarms')) shelveMenu(a, btn); });
         actions.push(btn);
       }
+      if (api?.comment) {
+        const note = h('button', { type: 'button', class: 'mc-btn', text: 'Note…', title: 'Add a note to this alarm (kept in the journal)', ...locked });
+        note.addEventListener('click', () => { if (mayOperate('add notes to alarms')) commentBox(a, note); });
+        actions.push(note);
+      }
       const since = a.since ? `${formatAge(now - a.since)} ago` : '';
       return h('div', {
         role: 'listitem',
@@ -195,6 +200,25 @@ export function createAlarmList(host, opts) {
       h('div', { class: 'mc-alarm-actions' }, actions));
     }));
     if (!shown.length) list.appendChild(h('div', { class: 'mc-empty-state' }, h('div', { class: 'mc-empty-icon', text: '✓' }), scoped.some(isVisibleAlarm) ? 'No alarms match this filter' : 'No alarms'));
+  }
+
+  /** A small form under the button: the note goes to the alarm journal. */
+  function commentBox(a, anchor) {
+    host.querySelector('.mc-alarm-note-box')?.remove();
+    const input = h('input', { class: 'mc-alarm-note-input', maxlength: 500, placeholder: `Note on ${a.name}`, 'aria-label': `Note on ${a.name}` });
+    const save = h('button', { type: 'submit', class: 'mc-btn mc-btn-primary', text: 'Save note' });
+    const box = h('form', { class: 'mc-alarm-note-box' }, input, save, h('button', { type: 'button', class: 'mc-btn', text: 'Cancel', onclick: () => box.remove() }));
+    box.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return input.focus();
+      box.remove();
+      act(() => api.comment(a.name, text), `Note added to ${a.name}`);
+    });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') box.remove(); });
+    // Above the list: the list redraws as alarms change.
+    list.before(box);
+    input.focus();
   }
 
   const timer = setInterval(() => { if (alarms.length) render(); }, 10000);

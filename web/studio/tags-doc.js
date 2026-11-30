@@ -3,12 +3,24 @@
 
 import { h, iconButton, confirmDialog } from './ui.js';
 import { createGrid } from './grid.js';
-import { whereUsed, usageCounts, renameTagRefs, isIdentifier, clone, parseItem } from './model.js';
+import { whereUsed, usageCounts, renameTagRefs, renameAutomationTag, isIdentifier, clone, parseItem } from './model.js';
 
 export const DATA_TYPES = ['bool', 'i8', 'u8', 'i16', 'u16', 'i32', 'u32', 'i64', 'u64', 'f32', 'f64', 'string'];
 export const ACCESS = ['read', 'read-write', 'write'];
 export const AREAS = ['coil', 'discrete-input', 'input-register', 'holding-register'];
 export const WRITES = ['multiple', 'single', 'mask'];
+
+/** "0 27648 → 0 150" ⇄ {raw_min, raw_max, eng_min, eng_max}. */
+export function scaleText(sc) {
+  return sc ? `${sc.raw_min} ${sc.raw_max} → ${sc.eng_min} ${sc.eng_max}${sc.clamp ? ' clamp' : ''}` : '';
+}
+export function parseScale(text) {
+  const m = /^\s*(-?[\d.]+(?:e-?\d+)?)[\s,;]+(-?[\d.]+(?:e-?\d+)?)\s*(?:→|->|=>|[\s,;])\s*(-?[\d.]+(?:e-?\d+)?)[\s,;]+(-?[\d.]+(?:e-?\d+)?)\s*(clamp)?\s*$/i.exec(String(text));
+  if (!m) return null;
+  const [rawMin, rawMax, engMin, engMax] = m.slice(1, 5).map(Number);
+  if (![rawMin, rawMax, engMin, engMax].every(Number.isFinite) || rawMin === rawMax) return null;
+  return { raw_min: rawMin, raw_max: rawMax, eng_min: engMin, eng_max: engMax, ...(m[5] ? { clamp: true } : {}) };
+}
 
 export function createTagsDoc(root, ctx) {
   const { store } = ctx;
@@ -46,6 +58,10 @@ export function createTagsDoc(root, ctx) {
     { key: 'register', label: 'Register', num: true, width: 70, get: (r) => r.address?.register ?? '', disabled: noAddr, validate: (v) => (v === '' || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 65535) ? null : '0…65535') },
     { key: 'write', label: 'Write', type: 'enum', options: WRITES, get: (r) => r.address?.write ?? 'multiple', disabled: (r) => noAddr(r) || !['coil', 'holding-register'].includes(r.address?.area), title: 'Write function: multiple (FC15/16), single (FC5/6) or mask (FC22)' },
     { key: 'historian', label: 'Historian', type: 'enum', options: () => ['', ...historians()], get: (r) => r.historian ?? '' },
+    { key: 'unit', label: 'Unit', width: 70, get: (r) => r.unit ?? '', title: 'Engineering unit; displays without their own unit show it' },
+    { key: 'scale', label: 'Scale (raw → eng.)', width: 150, get: (r) => scaleText(r.scale), placeholder: 'none', disabled: noAddr,
+      title: 'Linear scaling of a device value: raw_min raw_max → eng_min eng_max, e.g. "0 27648 → 0 150"',
+      validate: (v) => (v.trim() === '' || parseScale(v) ? null : 'raw_min raw_max → eng_min eng_max') },
     { key: 'description', label: 'Description', width: 220, get: (r) => r.description ?? '' },
     { key: 'used', label: 'Used', ro: true, num: true, get: (r) => usage.get(r.name) ?? 0, title: 'References in screens, alarms and data loggers' },
   ];
@@ -98,7 +114,8 @@ export function createTagsDoc(root, ctx) {
         store.edit(`screen:${scr}`, `Rename tag ${t0.name} → ${name}`, (s) => { renameTagRefs({ screens: [s], alarms: [] }, t0.name, name); });
       }
       if (touched.alarms) store.edit('alarms', `Rename tag ${t0.name} → ${name}`, (list) => { renameTagRefs({ screens: [], alarms: list }, t0.name, name); });
-      if (touched.screens.length || touched.alarms) store.log(`Renamed tag ${t0.name} → ${name}; updated ${touched.screens.length} screen(s)${touched.alarms ? ' and alarms' : ''}`);
+      if (touched.automation) store.edit('automation', `Rename tag ${t0.name} → ${name}`, (a) => { renameAutomationTag(a, t0.name, name); });
+      if (touched.screens.length || touched.alarms || touched.automation) store.log(`Renamed tag ${t0.name} → ${name}; updated ${touched.screens.length} screen(s)${touched.alarms ? ', alarms' : ''}${touched.automation ? ', automation' : ''}`);
       return;
     }
     store.edit('tags', `Edit ${key} of ${t0.name}`, (list) => {
@@ -108,6 +125,8 @@ export function createTagsDoc(root, ctx) {
       else if (key === 'access') setOpt('access', v, 'read');
       else if (key === 'historian') setOpt('historian', v, '');
       else if (key === 'description') setOpt('description', String(v).trim(), '');
+      else if (key === 'unit') setOpt('unit', String(v).trim(), '');
+      else if (key === 'scale') { const sc = parseScale(v); if (sc) t.scale = sc; else delete t.scale; }
       else if (key === 'driver') {
         if (!v) delete t.address;
         else {

@@ -141,9 +141,16 @@ impl Session {
                 let out = self.out.clone();
                 // Detached: a pulse must restore its value even if the client leaves.
                 tokio::spawn(async move {
+                    let shown = format!("{value} ({mode:?})").to_lowercase();
                     let reply = match execute_write(&store, &locks, &tag, value, mode).await {
-                        Ok(()) => json!({"type": "write-result", "id": id, "ok": true}),
-                        Err(Failure(_, error)) => json!({"type": "write-result", "id": id, "ok": false, "error": error}),
+                        Ok(()) => {
+                            moviclone_auth::audit::record(user.as_deref(), "write", &tag, Some(shown), "hmi", true);
+                            json!({"type": "write-result", "id": id, "ok": true})
+                        }
+                        Err(Failure(_, error)) => {
+                            moviclone_auth::audit::record(user.as_deref(), "write", &tag, Some(format!("{shown}: {error}")), "hmi", false);
+                            json!({"type": "write-result", "id": id, "ok": false, "error": error})
+                        }
                     };
                     drop(permit);
                     let _ = out.send(reply.to_string()).await;

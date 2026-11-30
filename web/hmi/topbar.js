@@ -4,6 +4,7 @@
 
 import { h } from '../shared/svg.js';
 import { alarmSummary, SEVERITIES } from '../shared/alarmlist.js';
+import { languageName } from '../shared/texts.js';
 
 const HIDE_AFTER_MS = 3500;
 
@@ -14,6 +15,7 @@ const ICONS = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  book: 'M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h6',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-3.5 3.6-6 8-6s8 2.5 8 6',
 };
 
@@ -30,7 +32,7 @@ function icon(name) {
 
 /**
  * @param {HTMLElement} root the <header>
- * @param {{onBack:Function, onHome:Function, onScreens:Function, onAlarms:Function, mock:boolean}} actions
+ * @param {{onBack:Function, onHome:Function, onScreens:Function, onAlarms:Function, onOperations?:Function, mock:boolean}} actions
  */
 export function createTopBar(root, actions) {
   const hotzone = document.getElementById('topbar-hotzone');
@@ -49,6 +51,7 @@ export function createTopBar(root, actions) {
   const userName = h('span', { class: 'hmi-user-name' });
   const userRole = h('span', { class: 'hmi-user-role' });
   const userBtn = h('button', { type: 'button', class: 'hmi-user', hidden: true, 'aria-haspopup': 'menu' }, icon('user'), userName, userRole);
+  const langSel = h('select', { class: 'hmi-lang', hidden: true, 'aria-label': 'Language', title: 'Language' });
   let userActions = {};
   let user = null;
   const pinBtn = btn('pin', 'Keep the top bar visible', () => setPinned(!pinned));
@@ -63,9 +66,10 @@ export function createTopBar(root, actions) {
       btn('back', 'Back', actions.onBack),
       btn('home', 'Main screen', actions.onHome),
       btn('grid', 'Screens', actions.onScreens),
+      actions.onOperations ? btn('book', 'Recipes & reports', actions.onOperations) : null,
       screenName),
     banner,
-    h('div', { class: 'hmi-tb-right' }, userBtn, conn, clock, pinBtn, fullBtn),
+    h('div', { class: 'hmi-tb-right' }, langSel, userBtn, conn, clock, pinBtn, fullBtn),
   );
 
   let pinned = false;
@@ -137,7 +141,15 @@ export function createTopBar(root, actions) {
     show();
   });
 
+  const setLanguages = (codes, current, onChange) => {
+    langSel.hidden = codes.length < 2;
+    langSel.replaceChildren(...codes.map((c) => h('option', { value: c, text: languageName(c) })));
+    if (current) langSel.value = current;
+    langSel.onchange = () => onChange(langSel.value);
+  };
+
   return {
+    setLanguages,
     show,
     /** Signed-in user ({name, role}) or null (watching without signing in). */
     setUser(me, actions = {}) {

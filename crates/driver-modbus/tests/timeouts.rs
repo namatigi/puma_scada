@@ -56,6 +56,8 @@ async fn silent_device_goes_uncertain_then_bad() {
             })),
             historian: None,
             legacy_id: None,
+            unit: None,
+            scale: None,
         }],
         ..Project::default()
     };

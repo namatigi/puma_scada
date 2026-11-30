@@ -266,3 +266,63 @@
 .mc-signin-err { min-height: 18px; color: #ff8a80; }
 .mc-signin-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .mc-signin-actions .mc-btn { min-height: 38px; padding: 0 16px; }
+
+/* ------------------------------------------------------------------ object styles and animations */
+.mc-el.mc-fill > .mc-display-bg, .mc-el.mc-fill > .mc-btn-face, .mc-el.mc-fill > .mc-hit, .mc-el.mc-fill .mc-fillable { fill: var(--mc-fill) !important; }
+.mc-el.mc-color text, .mc-el.mc-color .mc-colorable { fill: var(--mc-color) !important; }
+.mc-el.mc-stroke > .mc-display-border, .mc-el.mc-stroke > .mc-hit, .mc-el.mc-stroke .mc-strokable { stroke: var(--mc-stroke) !important; stroke-width: var(--mc-stroke-width, 1.5); }
+.mc-el.mc-hidden { display: none; }
+.mc-el.mc-blink { animation: mc-blink 1s steps(1, end) infinite; }
+@keyframes mc-blink { 50% { opacity: 0.15; } }
+.mc-el.mc-disabled { opacity: 0.45; filter: grayscale(0.8); cursor: not-allowed !important; }
+.mc-anim-bar { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .mc-el.mc-blink { animation-duration: 2s; } }
+
+/* ------------------------------------------------------------------ more objects */
+.mc-shape-body { fill: #5a5d63; stroke: #2a2b2e; stroke-width: var(--mc-stroke-width, 1.5); }
+.mc-shape-line { fill: none !important; stroke: #c8c8c8; stroke-width: var(--mc-stroke-width, 3); stroke-linecap: round; stroke-linejoin: round; }
+.mc-shape-text, .mc-clock-text, .mc-combo-text, .mc-switch-text, .mc-slider-value, .mc-bar-value, .mc-gauge-value, .mc-chart-value, .mc-chart-name { fill: #f2f2f2; }
+.mc-image-missing { fill: #2b2c30; stroke: #666; stroke-dasharray: 4 3; }
+.mc-gauge-face { fill: #26272b; stroke: #5b5d63; stroke-width: 2; }
+.mc-gauge-track { stroke: #4b4d53; }
+.mc-gauge-tick { stroke: #c9cbd0; stroke-width: 1.5; }
+.mc-gauge-label { fill: #b9bcc2; }
+.mc-gauge-unit { fill: #9a9da3; }
+.mc-gauge-needle path { fill: #ff7043; }
+.mc-gauge-needle circle { fill: #d0d2d6; }
+.mc-gauge-needle { transition: transform 0.4s ease-out; }
+.mc-bar-track { fill: #1e1f22; stroke: #5b5d63; stroke-width: 1; }
+.mc-bar-fill { fill: #3d8bfd; transition: y 0.3s, height 0.3s, width 0.3s, x 0.3s; }
+.mc-slider-track { stroke: #4b4d53; stroke-width: 6; stroke-linecap: round; }
+.mc-slider-fill { stroke: #3d8bfd; stroke-width: 6; stroke-linecap: round; }
+.mc-slider-thumb { fill: #e8e9eb; stroke: #1b1c1f; stroke-width: 1.5; }
+.mc-operable { cursor: pointer; }
+.mc-switch-track { fill: #55575d; transition: fill 0.2s; }
+.mc-switch.mc-on .mc-switch-track { fill: #2e9e4f; }
+.mc-switch-knob { fill: #f5f5f5; transition: cx 0.2s; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+.mc-combo-face { fill: #1e1f22; stroke: #6b6d73; stroke-width: 1; }
+.mc-combo-arrow { fill: none; stroke: #c9cbd0; stroke-width: 1.6; }
+.mc-widget-combo { pointer-events: auto; }
+.mc-combo-select { width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.mc-clock-face { fill: #f2f2f2; stroke: #3c3d41; stroke-width: 2; }
+.mc-clock-mark, .mc-clock-hand { stroke: #222; stroke-linecap: round; }
+.mc-clock-mark { stroke-width: 2; }
+.mc-clock-second { stroke: #d32f2f; stroke-linecap: round; }
+.mc-clock-hub { fill: #222; }
+.mc-banner-box { fill: #26272b; stroke: #4b4d53; }
+.mc-banner-text, .mc-banner-count { fill: #e6e6e6; }
+.mc-alarm-banner[data-severity='critical'] .mc-banner-box { fill: #7f1d1d; }
+.mc-alarm-banner[data-severity='high'] .mc-banner-box { fill: #8a3b12; }
+.mc-alarm-banner[data-severity='medium'] .mc-banner-box { fill: #7a5c0d; }
+.mc-alarm-banner[data-severity='low'] .mc-banner-box { fill: #24456e; }
+.mc-alarm-banner.mc-banner-unacked .mc-banner-box { animation: mc-blink 1.2s steps(1, end) infinite; }
+.mc-embed-frame { fill: transparent; stroke: rgba(255,255,255,0.12); stroke-dasharray: 3 3; }
+.mc-widget-embed { overflow: hidden; }
+.mc-widget.mc-screen-host { position: absolute; }
+.mc-embed-design { pointer-events: none; }
+.mc-chart-bg { fill: #1e1f22; stroke: #4b4d53; }
+.mc-chart-grid { stroke: rgba(255,255,255,0.08); }
+.mc-chart-bar { transition: y 0.3s, height 0.3s; }
+.mc-widget-combo, .mc-widget-embed { background: transparent; border: none; border-radius: 0; }
+.mc-alarm-note-box { display: flex; gap: 6px; padding: 6px 10px 8px 46px; background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid var(--mc-border); }
+.mc-alarm-note-input { flex: 1; min-width: 120px; height: 34px; padding: 0 10px; border: 1px solid var(--mc-border-strong); border-radius: 4px; background: #1c1d20; color: var(--mc-text); font: 14px var(--mc-font); }
